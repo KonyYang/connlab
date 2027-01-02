@@ -2123,7 +2123,7 @@
   "tasks": {
     "TASK_WORKBENCH_DONE_RESULT_HINT": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\wb-result-tooltip",
       "branch": "codex/workbench-done-result-hint",
       "resources": [],
@@ -2181,58 +2181,17 @@
         "risk_reasons": [],
         "activation_head": "2062dc8996bee5648713cacb7553b86ad51f613c",
         "started_at": "2027-01-01T08:52:00.853878Z",
-        "updated_at": "2027-01-02T01:35:39.157916Z",
+        "updated_at": "2027-01-02T02:56:57.804158Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
           "stage": "revision",
           "status": "running",
-          "summary": "User asks for a trailing bell only on steps included in the existing Needs review filter; keep the primary status and color.",
+          "summary": "User feedback DL-2026-12-006 Group 1 Step 2: embed the missing file marker after the step number and open its Chapter 6 details from one button.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
-          "subject": "35c7a589dee8d6682f293673e5520836617cdb1a",
-          "summary": "Show a trailing bell for Needs review and use the standard N/A marker for the current N/A entry under review.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/report_authoring/status_evidence.py",
-            "frontend/src/api/client.ts",
-            "frontend/src/features/project-workbench/MatrixStep.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
-            "frontend/src/features/project-workbench/matrixProgress.ts",
-            "frontend/src/features/project-workbench/workbenchMatrix.css",
-            "tests/integration/test_status_evidence.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "135 matrix Vitest checks and TypeScript/Vite build passed."
-            },
-            {
-              "status": "passed",
-              "summary": "37 status and applicability API cases passed in the combined run. The new N/A conflict API case passed after correcting its test setup to address a single step."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Self-reviewed the diff. Status, applicability and the review filter retain their existing decision rules."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "35c7a589dee8d6682f293673e5520836617cdb1a",
-            "primary_before": "21f556b568c8c1812ea90b7391111de73e44d4da",
-            "integrated_head": "ac3cfb549dcfd06e590a3b17f9fa17ac98275529",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
