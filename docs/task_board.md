@@ -2123,11 +2123,11 @@
   "tasks": {
     "TASK_WORKBENCH_DONE_RESULT_HINT": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\wb-result-tooltip",
       "branch": "codex/workbench-done-result-hint",
       "resources": [],
-      "integrated_head": "b480092cd07fe018cd3a1971b77b99f5a23a7f56",
+      "integrated_head": "ac3cfb549dcfd06e590a3b17f9fa17ac98275529",
       "task": {
         "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
         "summary": "工作台悬浮仅显示已 Done 的步骤结果",
@@ -2181,7 +2181,7 @@
         "risk_reasons": [],
         "activation_head": "2062dc8996bee5648713cacb7553b86ad51f613c",
         "started_at": "2027-01-01T08:52:00.853878Z",
-        "updated_at": "2027-01-02T01:28:18.001894Z",
+        "updated_at": "2027-01-02T01:35:39.157916Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -2191,7 +2191,48 @@
           "summary": "User asks for a trailing bell only on steps included in the existing Needs review filter; keep the primary status and color.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
+          "subject": "35c7a589dee8d6682f293673e5520836617cdb1a",
+          "summary": "Show a trailing bell for Needs review and use the standard N/A marker for the current N/A entry under review.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/report_authoring/status_evidence.py",
+            "frontend/src/api/client.ts",
+            "frontend/src/features/project-workbench/MatrixStep.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
+            "frontend/src/features/project-workbench/matrixProgress.ts",
+            "frontend/src/features/project-workbench/workbenchMatrix.css",
+            "tests/integration/test_status_evidence.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "135 matrix Vitest checks and TypeScript/Vite build passed."
+            },
+            {
+              "status": "passed",
+              "summary": "37 status and applicability API cases passed in the combined run. The new N/A conflict API case passed after correcting its test setup to address a single step."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Self-reviewed the diff. Status, applicability and the review filter retain their existing decision rules."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "35c7a589dee8d6682f293673e5520836617cdb1a",
+            "primary_before": "21f556b568c8c1812ea90b7391111de73e44d4da",
+            "integrated_head": "ac3cfb549dcfd06e590a3b17f9fa17ac98275529",
+            "recovered": false
+          }
+        }
       }
     }
   }
