@@ -2123,11 +2123,11 @@
   "tasks": {
     "TASK_WORKBENCH_DONE_RESULT_HINT": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\wb-result-tooltip",
       "branch": "codex/workbench-done-result-hint",
       "resources": [],
-      "integrated_head": "17ed03880262d78a6a8cf4cd2a48765ce8793f74",
+      "integrated_head": "8ed52d2889ee761b99cf39dd7ed391777c541189",
       "task": {
         "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
         "summary": "工作台悬浮仅显示已 Done 的步骤结果",
@@ -2181,7 +2181,7 @@
         "risk_reasons": [],
         "activation_head": "2062dc8996bee5648713cacb7553b86ad51f613c",
         "started_at": "2027-01-01T08:52:00.853878Z",
-        "updated_at": "2027-01-02T01:09:51.262050Z",
+        "updated_at": "2027-01-02T01:11:21.051622Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -2191,7 +2191,43 @@
           "summary": "User requests superscript display for the remarks following the numeric part of each Workbench step token.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
+          "subject": "69991aac48cfc997d87f81b3850bfc949a20a0ce",
+          "summary": "Render remarks after the leading digits of Workbench step tokens as superscripts, preserving the full token in search, accessibility and report links.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/project-workbench/MatrixStep.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
+            "frontend/src/features/project-workbench/workbenchMatrix.css"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "54 Workbench projection tests passed, including numeric and symbol notes, search and report navigation."
+            },
+            {
+              "status": "passed",
+              "summary": "TypeScript and Vite build passed with the existing chunk-size warning."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Self-reviewed the scoped rendering and regression coverage. git diff --check passed."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "69991aac48cfc997d87f81b3850bfc949a20a0ce",
+            "primary_before": "899099675fafa8d9b4c94655e6d6b63b1881cdaf",
+            "integrated_head": "8ed52d2889ee761b99cf39dd7ed391777c541189",
+            "recovered": false
+          }
+        }
       }
     }
   }
