@@ -2181,17 +2181,18 @@
         "route": "sol_build_review_qa",
         "scope": "Use saved internal worksheet data for historic baseline checks after report migration. Distinguish a missing old confirmation baseline from an actual result conflict. Preserve current Done and professional checks.",
         "scope_paths": [
-          "backend/application/report_authoring/worksheet_adoption.py",
-          "backend/application/report_authoring/status_evidence.py",
+          "backend/application/report_authoring/ordinary_history.py",
           "backend/application/report_authoring/save_results.py",
+          "backend/application/report_authoring/status_evidence.py",
+          "backend/application/report_authoring/worksheet_adoption.py",
           "backend/infrastructure/storage/repositories/report_authoring.py",
-          "tests/integration/test_status_evidence.py",
-          "docs/operational/word_one_way_output.md"
+          "docs/operational/word_one_way_output.md",
+          "tests/integration/test_status_evidence.py"
         ],
         "risk_reasons": [],
         "activation_head": "492025d9a9fcaeacf13df51dd0148b9c5fcd9d98",
         "started_at": "2027-01-02T05:11:47.079596Z",
-        "updated_at": "2027-01-02T05:11:47.079596Z",
+        "updated_at": "2027-01-02T05:16:14.028571Z",
         "checkpoint": null,
         "report": null
       }
