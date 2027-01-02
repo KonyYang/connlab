@@ -162,7 +162,12 @@ def _observation(result, group, step, draft, linked, comparison, has_word):
         result['suggestion'] = bool(draft.get('suggestion_id'))
         if not receipt or 'body_fields' not in draft:
             return ()
-    checked = comparison.check(current) if comparison else current
+    prior = draft.get('decision') or {}
+    checked = comparison.check(current, had_confirmation=bool(prior)) if comparison else current
+    if checked.get('confirmation_basis_missing'):
+        result['previous_fail'] |= prior.get('outcome') == 'fail'
+        _review(result, checked['word_reason'])
+        return ()
     # Re-entering the original text removes the delta, not a basis difference.
     held = checked.get('body_basis_review') and checked.get('word_state') == 'conflict'
     if unchanged and not held:

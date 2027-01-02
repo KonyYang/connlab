@@ -5,7 +5,8 @@ from .current_results import supports_ordinary_entry
 from .delivery_scope import STEP_KEYS, step_key
 from .internal_state import blank_result_grid, is_internal
 from .live import bound, latest
-from .worksheet_adoption import Comparison, _cells, _compatible, _key, _signature, matches_table
+from .results_worksheet import saved_worksheet_content
+from .worksheet_adoption import Comparison, _cells, _compatible, _key, _signature, matches_table, saved_row_index
 from .worksheet_drafts import _digest, _target, reviewed_scope
 
 
@@ -28,9 +29,13 @@ def _ordinary(record, step):
                 'execution_details', 'excluded_from_execution', 'historical_version')))
 
 
-def verified_history(comparison, row):
+def _empty_original(signed, entry):
+    return bool(entry and not any(entry[2]) and not (signed.get('base_result') or signed.get('base_comment')))
+
+
+def verified_history(comparison, row, *, fresh_entry=False):
     """A matching result alone is insufficient. Check both the last decision and the Word receipt."""
-    from .detail_parents import detail_blocker
+    from .detail_parents import detail_blocker, retained_workspace
     plan, state, ws = comparison.plan, comparison.state, comparison.ws
     group, step = _target(plan, row)
     key, location = step_key(row), _key(group, step)
@@ -58,9 +63,13 @@ def verified_history(comparison, row):
                 and source['decision']['outcome'] == signed['decision']['outcome']):
             raise Conflict(prefix + 'Compare the signed observation with the original Chapter 6 result in History.')
         origin = _digest([state.base_source_id, receipt])
-    elif (not blank_result_grid(state) or any(entry[2]) or key in comparison.text
-          or signed.get('base_result') or signed.get('base_comment')):
-        raise Conflict(prefix + 'Check the source of the original result in History.')
+    else:
+        # An explicit fresh edit may use the verified empty retained row. Opening
+        # the editor alone cannot adopt a prior confirmation without its receipt.
+        has_current_entry = row.get('historical_version') and row.get('current_execution')
+        blank_grid = blank_result_grid(state) or ((fresh_entry or has_current_entry) and retained_workspace(state))
+        if not blank_grid or not _empty_original(signed, entry) or key in comparison.text:
+            raise Conflict(prefix + 'Check the source of the original result in History.')
     if row.get('historical_version'):
         if (not row.get('current_execution') or row.get('decision') or row.get('detail_origin') != origin
                 or signed['version'] >= row['version']):
@@ -92,8 +101,8 @@ def _current_row(row, signed, basis, values, origin=None):
     return result
 
 
-def editor_row(comparison, row):
-    signed, origin = verified_history(comparison, row)
+def editor_row(comparison, row, *, fresh_entry=False):
+    signed, origin = verified_history(comparison, row, fresh_entry=fresh_entry)
     group, step = _target(comparison.plan, row)
     values = comparison.cache[comparison.basis][_key(group, step)][2]
     return _current_row(row, signed, comparison.basis, values, origin)
@@ -159,7 +168,7 @@ def ordinary_edit(ws, plan, previous, *, read=None, split=False):
         if reason := detail_blocker(state):
             raise Conflict(reason)
         comparison = detail_comparison(ws, state, plan, previous, results_only=not split)
-        row = editor_row(comparison, previous)
+        row = editor_row(comparison, previous, fresh_entry=not split)
     read = read or read_execution(ws, project, plan['matrix_id'])
     _protect(ws, ws.authoring.measurement_store, read, step_key(row), row, retained=True, ordinary_history=True)
     return row
@@ -176,6 +185,7 @@ def remember_history(saved, previous):
 def start_current_on_done(ws, read, change, request_id, now):
     """Done can acknowledge the observation but never sign a new verdict on the operator's behalf."""
     from .current_results import _request_id, result_conflict
+    from .detail_parents import retained_workspace
     from .result_templates import missing_reading
     from .worksheet_adoption import current_receipts
     key = step_key(change)
@@ -186,12 +196,20 @@ def start_current_on_done(ws, read, change, request_id, now):
     state = ws.authoring.repository.get(project)
     if not (state.live or {}).get('internal'):
         return []
-    if key not in current_receipts(state)[0] and not (
-            blank_result_grid(state) and draft.get('basis') not in ('none', None)):
-        return []
-    _, step = _target(read.plan, draft)
+    group, step = _target(read.plan, draft)
     if not supports_ordinary_entry(step) or step.get('metrics'):
         return []
+    receipts, text = current_receipts(state)
+    if key not in receipts:
+        if draft.get('basis') in ('none', None):
+            return []
+        if not blank_result_grid(state):
+            if not retained_workspace(state) or key in text or not _ordinary(draft, step):
+                return []
+            entry = saved_row_index(saved_worksheet_content(state)).get(_key(group, step))
+            # Done starts a new decision only against the current, empty report row.
+            if not _empty_original(draft, entry) or not _compatible(step, entry):
+                return []
     original = ordinary_edit(ws, read.plan, draft, read=read)
     saved = dict(original, version=original['version'] + 1)
     if (not saved['result'].strip() or not saved['comment'].strip()

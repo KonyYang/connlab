@@ -17,6 +17,7 @@ from .worksheet_drafts import _digest, _label, _target
 _UNAVAILABLE = 'Cannot verify this Word row. Compare the original in Report.'
 _OLD = 'Word still contains the previous result. Review this step before release.'
 _CONFLICT = 'The original Word row or test conditions changed. Compare them before confirming.'
+_MISSING_CONFIRMATION_BASIS = '旧确认记录的基准版本无法核验'
 _ERRORS = (ValueError, LookupError, OSError, CurrentReportFileConflictError)
 
 
@@ -233,11 +234,18 @@ class Comparison:
 
     def _previous(self, basis, key):
         if basis not in self.cache and basis in self.artifacts:
-            try:
-                raw = self.ws.authoring.assets.read(self.state.project_id, ReportSource(**self.artifacts[basis]))
-                self.cache[basis] = self._read(raw)
-            except _ERRORS:
-                self.cache[basis] = {}
+            from .internal_state import uses_report_content
+
+            if uses_report_content(self.state):
+                content = self.ws.authoring.repository.worksheet_content_at(
+                    self.state.project_id, basis, self.state.revision)
+                self.cache[basis] = saved_row_index(content)
+            else:
+                try:
+                    raw = self.ws.authoring.assets.read(self.state.project_id, ReportSource(**self.artifacts[basis]))
+                    self.cache[basis] = self._read(raw)
+                except _ERRORS:
+                    self.cache[basis] = {}
         return self.cache.get(basis, {}).get(key)
 
     @cached_property
@@ -355,7 +363,7 @@ class Comparison:
                       draft.get('word_reason') or 'Check the current engineering basis before confirming.')
         return dict(draft, decision=None, word_state='conflict', word_reason=reason)
 
-    def check(self, draft):
+    def check(self, draft, *, had_confirmation=False):
         group, row = _target(self.plan, draft)
         key = _key(group, row)
         receipt = self.records.get(step_key(draft))
@@ -409,6 +417,15 @@ class Comparison:
                 or draft['version'] <= receipt['version'] or draft['basis'] != self.basis):
             return self._conflict(draft, compatible)
         if not owned and (values != original or (draft['basis'] != 'none' and previous != entry)):
+            from .internal_state import uses_report_content
+
+            archived = draft.get('historical_decision') or {}
+            confirmed_here = (had_confirmation or bool(draft.get('decision'))
+                              or archived.get('version') == draft['version'])
+            if (compatible and values == original and previous is None and confirmed_here
+                    and uses_report_content(self.state)):
+                return dict(draft, decision=None, word_state='conflict', confirmation_basis_missing=True,
+                            word_reason=_MISSING_CONFIRMATION_BASIS)
             return self._conflict(draft, compatible)
         updated = dict(draft, basis=self.basis, base_result=values[0], base_comment=values[1])
         if not compatible:
