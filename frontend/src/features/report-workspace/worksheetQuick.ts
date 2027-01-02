@@ -6,6 +6,7 @@ import {rowKey,sameText,type Row} from './worksheetReplies';
 export type Field='result'|'comment';
 export type QuickStatus={
   reading?:TemperatureCheck; resultConflict?:string;
+  fact?:import('../../api/client').StepStatus;
   roundPending?:boolean; reviewCurrent?:boolean; preview:boolean; confirmed:boolean; temperature:boolean;
 };
 export function quickHints(status:QuickStatus,step:WorksheetRow,entry:Entry|undefined,

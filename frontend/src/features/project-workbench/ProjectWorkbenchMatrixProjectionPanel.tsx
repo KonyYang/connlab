@@ -61,7 +61,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
   const progress = useMemo(() => loadingGroups && plan && snapshot ? buildProgress(plan,null) : navigation,
     [loadingGroups,plan,snapshot,navigation]);
   const launch = useContext(LaunchWorksheet);
-  const [selected,select] = useState(() => target ?? Object.values(plan?.rows[0]?.cellsByGroupKey ?? {})[0]?.[0]);
+  const [selected,select] = useState(target);
   const sameVisit=!!target || !!(origin?.matrix && origin.matrix===plan?.confirmedMatrixId);
   const [view,setView] = useState<MatrixView>(() => sameVisit && origin?.view && Object.hasOwn(filters,origin.view.filter)
     && typeof origin.view.search === "string" ? origin.view : defaultView);
@@ -94,7 +94,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
     if (anchor) return restorePosition(origin,anchor);
   },[origin,waiting,loadingGroups]);
 
-  const intent = useRef<{cell:MatrixProjectionTokenCell; button:HTMLButtonElement; inspect:boolean} | null>(null);
+  const intent = useRef<{cell:MatrixProjectionTokenCell; button:HTMLButtonElement; panel?:"details"|"sources"|"review"} | null>(null);
   const stopRestore = () => { restoring.current = false; intent.current=null; };
   const guard = useCallback(() => {
     if (!saving.current && !dirty.current) return false;
@@ -104,7 +104,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
   },[]);
   useGroupEditGuard(guard);
 
-  const activate = useCallback((cell:MatrixProjectionTokenCell,button:HTMLButtonElement,inspect=false) => {
+  const activate = useCallback((cell:MatrixProjectionTokenCell,button:HTMLButtonElement,panel?:"details"|"sources"|"review") => {
     stopRestore();
     select(cell);
     const step = cell.evidenceStep;
@@ -119,16 +119,17 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
     // A physical step alone cannot identify an outstanding retest. Use the
     // read already in flight, retaining a known explicit round for destination checks.
     if (!facts?.retest_id && (loadingGroups || completionError)) {
-      intent.current={cell,button,inspect};
+      intent.current={cell,button,panel};
       if (!loadingGroups) reads.refreshGroups.current();
       return;
     }
     rememberPosition({step},button,view);
     // Opening a cell means edit here. Open a comparison only from a review
     // action or when the destination must verify an explicit retest round.
-    const review=facts && (facts.retest_id || inspect && (facts.review_required || facts.evidence_review_required ||
+    const review=facts && (facts.retest_id || panel && (facts.review_required || facts.evidence_review_required ||
       facts.reported_fail || facts.previous_fail || facts.verified_fail || facts.retest_review));
-    launch(review ? {...step,basis:true,...(facts.retest_id?{retest:facts.retest_id}:{})} : step);
+    const target=panel && panel!=="review"?{...step,panel}:step;
+    launch(review ? {...target,basis:true,...(facts.retest_id?{retest:facts.retest_id}:{})} : target);
   },[guard,launch,navigation,projectId,view,loadingGroups,completionError,reads.refreshGroups]);
 
   useLayoutEffect(()=>{
@@ -144,7 +145,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
       setBlocked("Cannot verify this step. Refresh the project to check Test Status.");
       return;
     }
-    activate(request.cell,request.button,request.inspect);
+    activate(request.cell,request.button,request.panel);
   },[loadingGroups,completionError,navigation,activate]);
 
   function renderCompletion(item:TestGroup) {
@@ -170,6 +171,8 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
   const summary=completion?.summary;
   // This total has the same scope as the Pending filter, even while the
   // engineer is looking at a different subset of the Matrix.
+  const missing=steps.filter(step=>matchesProgress(step,{search:"",filter:"missing"})).length;
+  const unverifiedPass=steps.some(step=>step.facts?.outcome==="pass" && !step.facts.verified_pass);
   const pending=steps.filter(step=>matchesProgress(step,{search:"",filter:"pending"})).length;
   const filterLabels=summary?.finished==null ? filters : {...filters,tested:"Done",not_tested:"Not started"};
   const written = steps.filter(step => step.written).length;
@@ -192,7 +195,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
     {detail && detailGroup && <GroupDetails item={detailGroup} project={projectId} reads={reads}
       dirty={dirty} saving={saving} close={()=>setDetail(undefined)}
       steps={steps.filter(step=>step.cell.groupKey===detailGroup.group_key).sort((a,b)=>a.cell.sequence-b.cell.sequence)}
-      open={step=>{setDetail(undefined);activate(step.cell,detail.button,true);}}/>}
+      open={step=>{setDetail(undefined);activate(step.cell,detail.button,"review");}}/>}
     {blocked && <p role="alert" className="error">{blocked}</p>}
     {!detail && completionError && <p role="alert" className="error">{completionError}</p>}
     {origin?.step && !target && <p role="status">The previous step is no longer unique in this Matrix. Choose a current step.</p>}
@@ -205,7 +208,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
         {summary && completion ? <>
           <span className="wb-tested" aria-live="polite">{executionSummary(summary,completion.total_count)}
             {pending>0 && " · "+(summary.finished==null ? countLabel(pending,"decision") : pending)+" pending"}</span>
-          {summary.finished!=null && !!summary.applicable && <span>{summary.verified_pass} passed</span>}
+          {summary.finished!=null && !!summary.applicable && <span>{summary.verified_pass} {unverifiedPass?"verified":"passed"}</span>}
           <button type="button" className="wb-jump-groups" title="Go to Test Status" onClick={jump}>
             <span>{completion.total_count?`${completion.completed_count}/${countLabel(completion.total_count,"group")} completed`:"No applicable groups"}
               {!!summary.historical && " · "+summary.historical+" historical"}</span><UiIcon name="arrow-down"/>
@@ -218,6 +221,8 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
             onClick={()=>setFilter({search:"",filter:"fail"})}>× {summary.verified_fail} failed</button>}
           {!!summary.reported_fail && <button type="button" className="wb-issue wb-reported"
             onClick={()=>setFilter({search:"",filter:"reported"})}>{summary.reported_fail} reported</button>}
+          {missing>0 && <button type="button" className="wb-issue wb-records" aria-pressed={view.filter==="missing"}
+            onClick={()=>setFilter({search:"",filter:view.filter==="missing"?"all":"missing"})}>Missing records {missing}</button>}
           {attention>0 && <><span className="wb-review-scope">All groups</span><ActionButton icon="bell" size="compact" variant="quiet" className="wb-review"
             onClick={()=>setFilter({search:"",filter:view.filter==="attention"?"all":"attention"})}
             aria-pressed={view.filter==="attention"}>{countLabel(attention,"step")} to review</ActionButton></>}
@@ -237,7 +242,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
             onChange={event => setFilter({...view,search:event.target.value})}/>
           <select className="cl-select" aria-label="Filter steps" value={view.filter}
             onChange={event => setFilter({...view,filter:event.target.value as Filter})}>
-            {Object.entries(filterLabels).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
+            {Object.entries(filterLabels).filter(([key])=>key!=="missing" || missing || view.filter==="missing").map(([key,label]) => <option key={key} value={key}>{label}</option>)}
           </select>
         </div>
       </ActionBar>
@@ -309,7 +314,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
             <StepSymbol marker={mark}/> {markerLabels[mark][1]}
           </span>)}</div>
         </details>}
-        <span>F2 / right-click for details</span>
+        <span>F2 · Details in Chapter 6</span>
       </div>
     </>}
   </section>;

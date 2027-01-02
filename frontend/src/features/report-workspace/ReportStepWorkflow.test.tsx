@@ -39,6 +39,7 @@ function group(id:string):PlanGroup {
 }
 let plan:ReportStepPlan;
 let saved:WorksheetDraft[];
+let missingParent: {detail_id:string;label:string}[]|undefined;
 function sheet():WorksheetPlan {
   return {...identity,revision:plan.revision,groups:plan.groups.map(g=>({...g,rows:g.steps.map(s=>({...s,
     qualitative:s.test===visual,normal_result:s.test===visual?'No detriment':undefined}))}))};
@@ -50,7 +51,8 @@ function drafts() {
 function progress() {
   return {...identity,current_execution:true,revision:1,matrix_revision:plan.revision,management_revision:1,
     scopes:{g7:'7',g8:'8'},group_counts:{},rows:plan.groups.flatMap(g=>g.steps.map(step=>({
-      group_id:g.id,row_id:step.row_id,step_token:step.token,state:'unknown' as const,eligible:true,effective_tested:false})))};
+      group_id:g.id,row_id:step.row_id,step_token:step.token,state:'unknown' as const,eligible:true,effective_tested:false,
+      missing_records:g.id==='g7' && step.token==='3'?missingParent:undefined})))};
 }
 function draft(group_id:string,execution_details?:ExecutionDetail[]):WorksheetDraft {
   return {group_id,row_id:'row-2',step_token:'3',current_execution:true,basis:'none',base_result:'',base_comment:'',
@@ -74,6 +76,7 @@ async function show(group='g7') {
   return move;
 }
 beforeEach(()=>{
+  missingParent=undefined;
   vi.resetAllMocks();sessionStorage.clear();localStorage.clear();window.history.replaceState({},'');
   plan={matrix_id:identity.matrix_id,revision:4,groups:[group('g7'),group('g8')]};saved=[];
   vi.mocked(getWorksheet).mockImplementation(async()=>sheet());
@@ -842,4 +845,61 @@ it('does not install a newer concurrent report or repeat an already accepted pla
   click('Retry refresh');
   await waitFor(()=>expect(changed).toHaveBeenCalledOnce());
   expect(changeReportStepPlan).toHaveBeenCalledOnce();
+});
+
+it('opens the exact F2 destination without fetching an empty evidence section',async()=>{
+  const sources=vi.fn(()=>null);
+  render(<InternalReportMode.Provider value><ResultsWorksheet projectId={identity.project_id}
+    target={{projectId:identity.project_id,matrix:identity.matrix_id,group:'g8',row:'row-0',token:'5',panel:'details'}}
+    sources={sources} matrixId={identity.matrix_id} reportSave={{slot:null}}/></InternalReportMode.Provider>);
+  const region=await screen.findByRole('region',{name:'Step 5 · Visual Examination'});
+  expect(region.closest('tr')?.previousElementSibling).toBe(text('Step 5 Result').closest('tr'));
+  expect(within(region).queryByText(/View result sources/)).toBeNull();
+  expect(sources).not.toHaveBeenCalled();
+  fireEvent.keyDown(region,{key:'Escape'});
+  expect(screen.queryByRole('region',{name:'Step 5 · Visual Examination'})).toBeNull();
+});
+
+it('opens the source panel directly for the exact measurement target',async()=>{
+  const sources=vi.fn(()=> <span>Linked readings</span>);
+  const data=sheet();
+  Object.assign(data.groups[0].rows[1],{metrics:['llcr']});
+  vi.mocked(getWorksheet).mockResolvedValue(data);
+  const target={projectId:identity.project_id,matrix:identity.matrix_id,group:'g7',row:'row-1',token:'2',panel:'sources' as const};
+  render(<InternalReportMode.Provider value><ResultsWorksheet projectId={identity.project_id}
+    target={target} sources={sources} matrixId={identity.matrix_id} reportSave={{slot:null}}/></InternalReportMode.Provider>);
+  expect(await screen.findByText('Linked readings')).toBeTruthy();
+  expect(sources).toHaveBeenCalledWith(target);
+  expect(button('Hide result sources')).toBeTruthy();
+});
+
+
+it('opens only the missing child of a repeated measurement and exposes data import',async()=>{
+  const children=['Initial','Final'].map(description=>({...newDetail({test:'LLCR'}),description,
+    result:'0.21 mΩ',comment:'Pass',done:true}));
+  saved=[draft('g7',children)];
+  missingParent=[{label:'LLCR',detail_id:children[1].detail_id}];
+  const target={projectId:identity.project_id,matrix:identity.matrix_id,group:'g7',row:'row-2',token:'3',panel:'sources' as const};
+  const open=vi.fn();
+  render(<InternalReportMode.Provider value><ResultsWorksheet projectId={identity.project_id}
+    target={target} onDataTools={open} matrixId={identity.matrix_id} reportSave={{slot:null}}/></InternalReportMode.Provider>);
+  expect(await screen.findByRole('region',{name:'Details for 3-2'})).toBeTruthy();
+  expect(screen.queryByRole('region',{name:'Details for 3-1'})).toBeNull();
+  expect(button('Link reference')).toBeTruthy();
+  click('Import data or reference a report');
+  expect(open).toHaveBeenCalledWith(target);
+});
+
+it('offers only the retained file download for a linked detail, never an instrument block as a file id',async()=>{
+  const references=[
+    {kind:'source' as const,id:'source-1',label:'Initial workbook'},
+    {kind:'source' as const,id:'measurement-2',label:'Force block'},
+  ];
+  saved=[draft('g7',[{...newDetail({test:'LLCR'}),references}])];
+  await show();
+  click('Details for step 3-1');
+  const link=screen.getByRole('link',{name:'Initial workbook'});
+  expect(link.hasAttribute('download')).toBe(true);
+  expect(link.getAttribute('href')).toContain('/projects/DL-2026-04-015/report-workspace/authoring/sources/source-1/download');
+  expect(screen.queryByRole('link',{name:'Force block'})).toBeNull();
 });

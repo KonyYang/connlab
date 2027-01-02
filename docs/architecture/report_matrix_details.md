@@ -6,6 +6,8 @@
 
 | 工作 | 操作 | 生效范围 |
 | --- | --- | --- |
+| 工作台查看步骤 | 单击编号直接定位第 6 章。F2 同时打开 Details，右键使用系统菜单 | 悬停仅预览已 Done 的已保存结果。返回时保留筛选和当前步骤 |
+| 查缺原始记录 | 选 Missing records，或点步骤后的蓝紫色文件图标 | 每个主步骤计一次。只有一个缺件明细时，直接展开它的 Link reference 入口 |
 | 普通外观检查 | 一行录入或接受建议，勾选 Done | 沿用自动保存，照片可选 |
 | 增加组内步骤 | 第 6 章右键主步骤行，或点步骤编号，选 Insert above 或 Insert below，填项目后 Apply | 从插入位置起，组内后续步骤顺延。Matrix 和第 4–6 章一起更新 |
 | 复制或调整主步骤 | 同一菜单选 Duplicate step、Move up 或 Move down | 只作用于当前组，复制只带计划字段。首步不能上移，末步不能下移 |
@@ -76,3 +78,11 @@ Duplicate step 和 Copy from step 仅复用结构。原步骤默认描述里的 
 | P5 | 核对两窗写入、草稿、保护、重新打开、项目库恢复、工作台、客户副本、预览与真实 Word 分页。检查已生成文件的内容不随后续编辑变化 |
 
 定向回归入口为 [计划](../../tests/integration/test_report_plan_steps.py)、[明细](../../tests/integration/test_report_execution_details.py)、[判定与旧记录](../../tests/integration/test_execution_detail_verdicts.py)、[压降和签认](../../tests/integration/test_report_voltage_drop.py)、[引用](../../tests/unit/test_report_detail_references.py)、[客户副本](../../tests/integration/test_current_workspace_customer.py) 和 [前端操作](../../frontend/src/features/report-workspace/ReportStepWorkflow.test.tsx)。完整验证按仓库测试脚本依次运行 Python、Frontend 和 Office 套件，Office 需要安装桌面版。
+
+## 手填结论与原始资料
+
+[判定入口](../../backend/application/report_authoring/original_records.py) 沿用工作表的专业测量类型和读数检查。只有已完成且能核对的手填读数才显示缺件。外观检查、没有读数的 Pending、没有开始的步骤均不要求补文件。未开始透出表格底色，Pending 用浅灰底和问号，实际冲突的黄色优先。
+
+手填的 Pass 或 Fail 可以保留 Done。缺文件只加一个图标，不授予专业确认、整组合格或正式交付资格。补录后按现有测量核验和原文保护规则处理。来源无法读取、分配不唯一和读数矛盾都要核对，保留原输入。明细关联使用原有明细 ID 和文件 ID，同一文件的不同阶段需写明区段。仅关联资料可消除相应的缺文件提示，不能替代专业测量确认。
+
+[原始资料回归](../../tests/integration/test_original_records.py) 覆盖手填、测量、来源不可读、温升不一致、同名阶段、带标识工作稿及交付保护。工作台和第 6 章分别验证[入口与筛选](../../frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx)和[精确定位](../../frontend/src/features/report-workspace/ReportStepWorkflow.test.tsx)。

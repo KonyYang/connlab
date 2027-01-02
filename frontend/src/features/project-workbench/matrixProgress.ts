@@ -80,11 +80,13 @@ export function stepMarker(step:StepProgress, loading=false):StepMarker {
   if(!facts) return loading?"loading":"unavailable";
   if(facts.outcome) {
     const primary=outcomeMarkers[facts.outcome];
+    if ((primary==="pass" || primary==="acceptable") && stepConflict(step)) return "review";
     return facts.retest_id && (primary==="pass" || primary==="acceptable") ? "tested" : primary;
   }
 
   // Older responses can supply evidence without a resolved step outcome.
   if(execution==="not_tested") return "not_tested";
+  if(stepConflict(step) && !facts.pending && !facts.verified_fail && !facts.reported_fail) return "review";
   if(facts.verified_fail || facts.reported_fail) return "fail";
   const [primary]=stepMarkers(step);
   if(execution==="not_applicable" || facts.pending) return primary;
@@ -184,7 +186,7 @@ export function isRemaining(step:StepProgress){
 
 export const filters = {
   all:"All steps", remaining:"Remaining", tested:"Tested", not_tested:"Not tested", execution_unknown:"Unknown",
-  fail:"Failed", reported:"Reported failures", attention:"Needs review", open:"Open groups",
+  missing:"Missing records", fail:"Failed", reported:"Reported failures", attention:"Needs review", open:"Open groups",
   on_hold:"On hold", stopped:"Stopped", retest_required:"Retest required",
   pending:"Pending", draft:"Drafts & suggestions", signed:"Decisions", linked:"Specialist link",
   written:"Saved in report", none:"No worksheet entry",
@@ -250,11 +252,17 @@ export function isNotStarted({facts,execution}:StepProgress) {
   return facts?.outcome ? facts.outcome==="not_started" : execution==="not_tested";
 }
 
+export function hasMissingRecords({facts,unique}:StepProgress) {
+  return unique && !!facts?.missing_records?.length && facts.outcome!=="not_started" && !facts.result_conflict &&
+    !wordConflict(facts) && !facts.retest_id && !facts.retest_review;
+}
+
 export function matchesProgress(step: StepProgress, view: MatrixView) {
   if (!step.words.includes(view.search.trim().toLowerCase())) return false;
   const {report,group,facts} = step;
   switch (view.filter) {
     case "all": return true;
+    case "missing": return hasMissingRecords(step);
     case "on_hold":
     case "stopped": return group?.status===view.filter;
     case "retest_required": return !!facts?.retest_id;
@@ -269,7 +277,7 @@ export function matchesProgress(step: StepProgress, view: MatrixView) {
              group?.management?.review || step.execution==="incomplete" ||
              group?.status==="check_completion" || group?.status==="review_required" || group?.status==="check_matrix")
         : !!step.executionConflict || !!group?.needs_review || ["pending","review","word_review"].includes(report);
-    case "fail": return !!step.facts?.verified_fail;
+    case "fail": return !!facts?.verified_fail || facts?.outcome==="fail";
     case "reported": return !!step.facts?.reported_fail;
     case "written": return step.written;
     case "pending": return facts?.outcome ? facts.outcome==="pending" : !!facts?.pending;

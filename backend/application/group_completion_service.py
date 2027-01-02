@@ -309,8 +309,10 @@ def _current_progress(item):
         from .report_authoring.detail_outcomes import detail_complete, parent_outcome
         blocked = bool(item['restriction'] or item['review_required'] or item['linked'])
         outcome = 'review' if blocked else parent_outcome(summary)
+        if blocked:
+            item.pop('missing_records', None)
         item.update(outcome=outcome, finished=not blocked and detail_complete(summary),
-                    verified_pass=outcome == 'pass', verified_fail=bool(item.get('verified_fail') or summary['failed']),
+                    verified_pass=outcome == 'pass' and not item.get('requires_original'), verified_fail=bool(item.get('verified_fail') or summary['failed']),
                     pending=outcome == 'pending', review_required=outcome == 'review')
         return
     ordinary = item.pop('current_result', False)
@@ -321,7 +323,11 @@ def _current_progress(item):
             and not item['written'] and not item['review_required']):
         # The blank editor shows Pending. Never persist the prompt as a reading.
         item['pending'] = True
-    outcome = step_progress(item, ordinary=ordinary)
+    if (not item['effective_tested'] or item['review_required'] or item['restriction']
+            or item['linked'] or item.get('confirmation_issue')):
+        item.pop('missing_records', None)
+    # A checked manual transcription is the operator's conclusion, never a measurement attestation.
+    outcome = step_progress(item, ordinary=ordinary or bool(item.get('missing_records')))
     if ordinary and item['effective_tested'] and not item['review_required']:
         if outcome in ('pass', 'acceptable', 'fail') and not item.get('word_unverified'):
             item.update(verified_pass=outcome != 'fail', verified_fail=outcome == 'fail')

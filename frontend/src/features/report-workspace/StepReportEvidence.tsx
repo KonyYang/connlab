@@ -1,14 +1,12 @@
-import { useEffect, useState } from 'react';
 import { WordVerdictDifference, type EvidenceActions } from './WordVerdictDifference';
-import { getReportCoverage, type ReportCoverage } from '../../api/reportAuthoringBatch';
+import type { ReportCoverage } from '../../api/reportAuthoringBatch';
 import type { TemperatureCheck } from '../../api/resultsWorksheet';
-import type { ReportAuthoringState } from '../../api/reportAuthoring';
+import { reportSourceDownloadUrl, type ReportAuthoringState } from '../../api/reportAuthoring';
 
-import {stepQuery, type StepLink} from './stepLink';
 export type LocateEvidence = (tool:'force'|'electrical'|'llcr'|'results'|'sources',resultId?:string) => void;
-export {readStepLink, type StepLink} from './stepLink';
+export {type StepLink} from './stepLink';
 
-const labels = { missing: 'No confirmed evidence linked', ready: 'Evidence ready for reporting',
+const labels = { missing: 'Check the source assignment', ready: 'Evidence ready for reporting',
   needs_review: 'Evidence needs review', not_applicable: 'Not applicable' };
 
 // Only sources explicitly returned for the same measurement and current round
@@ -31,44 +29,19 @@ export function TemperatureSources({check,disabled,choose}:{
   </fieldset>;
 }
 
-export function StepReportEvidence({ projectId, step, report }: {
-  projectId: string; step: StepLink; report?: ReportAuthoringState;
-}) {
-  const [attempt, setAttempt] = useState(0);
-  // Coverage describes the entire confirmed Matrix. Selecting another cell must not reread all sources.
-  const owner = JSON.stringify([projectId, step.matrix, report?.revision, attempt]);
-  const [read, setRead] = useState<{ owner: string; data?: ReportCoverage; error?: string }>();
-  useEffect(() => {
-    let active = true;
-    if (projectId === step.projectId) void getReportCoverage(projectId, report?.revision).then(
-      data => { if (active) setRead({ owner, data }); },
-      cause => { if (active) setRead({ owner, error: cause instanceof Error ? cause.message : 'Check storage access.' }); }
-    );
-    return () => { active = false; };
-  }, [owner, projectId, step.projectId]);
-  if (step.projectId !== projectId || (report && report.project_id !== projectId)) return null;
-  if (read?.owner !== owner) return <p role="status">Checking report evidence…</p>;
-  if (!read.data) return <p role="alert">Unable to read report evidence: {read.error} <button type="button" onClick={() => setAttempt(value => value + 1)}>Retry</button></p>;
-  if (read.data.matrix_id !== step.matrix || (report && report.context.matrix_id !== step.matrix))
-    return <p role="alert">The confirmed Matrix has changed. Reopen the step in Workbench.</p>;
-  const matches = read.data.rows.filter(r => r.group_id === step.group && r.row_id === step.row && r.step_token === step.token);
-  if (matches.length !== 1) return <p role="alert">Cannot uniquely locate this step. Check the confirmed Matrix.</p>;
-  return <StepEvidenceDetail coverage={read.data} entry={matches[0]} projectId={projectId} report={report} />;
-}
-
 export function StepEvidenceDetail({ coverage, entry, projectId, report, onLocate, ...actions }: EvidenceActions & {
-  onLocate?: LocateEvidence; coverage: ReportCoverage; entry: ReportCoverage['rows'][number]; projectId: string; report?: ReportAuthoringState;
+  onLocate?: LocateEvidence; coverage: ReportCoverage; entry: ReportCoverage['rows'][number]; projectId: string; report: ReportAuthoringState;
 }) {
   const internal=!!report?.live?.internal;
   const dataset = coverage.llcr_dataset;
   const step = { matrix: coverage.matrix_id, group: entry.group_id, row: entry.row_id, token: entry.step_token };
-  const params = stepQuery({...step, projectId});
-  const href = '/projects/' + encodeURIComponent(projectId) + '/report-workspace?' + params;
   const pending = coverage.pending_mappings.filter(m => m.matrix_id === step.matrix && m.group_id === step.group && m.row_id === step.row && m.step_token === step.token);
+  const empty=entry.status==='missing' && !entry.result_ids.length && !entry.evidence?.length;
+  if (empty && !pending.length && !entry.word_differences?.length) return null;
   return <section aria-label="Selected step report evidence">
-    <strong>{report ? entry.group_label + ' / ' + step.token + ': ' + entry.test_item : 'Report evidence'}</strong>
-    <p>{labels[entry.status]}</p>
-    {entry.reasons.map(reason => <p key={reason}>{reason}</p>)}
+    <strong>{entry.group_label + ' / ' + step.token + ': ' + entry.test_item}</strong>
+    {!empty && <p>{labels[entry.status]}</p>}
+    {!empty && entry.reasons.map(reason => <p key={reason}>{reason}</p>)}
     {entry.word_differences?.map(difference => <div key={difference.result_id}><p>
       {difference.direction} · {difference.source_cell}: {difference.expected} in the confirmed record, {difference.actual || '(empty)'} in {internal?'the report':'Word'}{difference.resolution && ` (${difference.resolution === 'keep_word' ? internal?'report wording accepted':'Word wording accepted' : 'source restored'})`}.
     </p>{difference.direction === 'verdict' && report && actions.onChanged && !difference.resolution &&
@@ -78,10 +51,14 @@ export function StepEvidenceDetail({ coverage, entry, projectId, report, onLocat
     {entry.evidence && entry.evidence.length > 0 && <ul className="step-components">
       {entry.evidence.map((item,index) => {
         const result = report?.results?.find(value => value.result_id === item.result_id);
+        const original=report?.sources?.find(source=>source.source_id===result?.source_id);
         const llcr = dataset?.entries.some(value => value.entry_id === item.result_id);
         return <li key={index}>
           <strong>{item.component} · {{applied:internal?'In report':'In Word',available:internal?'Available':'Pending write',stale:internal?'Review required':'Stale'}[item.status]}</strong>
-          <span>{item.source || 'Source unavailable'}</span><span>{item.locator}</span>
+          {original && item.status!=='stale'
+            ? <a download href={reportSourceDownloadUrl(projectId,original.source_id)} title="Download original source">
+                {item.source || original.file_name}</a>
+            : <span>{item.source || 'Source unavailable'}</span>}<span>{item.locator}</span>
           {item.outcome && <span>Outcome · {item.outcome}</span>}
           {item.reason && <span>{item.reason}</span>}
           {onLocate && item.status !== 'stale' && (result || llcr) &&
@@ -108,6 +85,5 @@ export function StepEvidenceDetail({ coverage, entry, projectId, report, onLocat
         {result?.data.sheet_name && ' / ' + result.data.sheet_name}{llcr && ' / ' + llcr.stage_label}
         {entry.applied_result_ids.includes(id) && ' — used in report'}</li>;
     })}</ul>}
-    {!report && <a href={href}>View this step in Report Workspace</a>}
   </section>;
 }

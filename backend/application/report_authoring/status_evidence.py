@@ -16,6 +16,7 @@ from .llcr_projection import applied_dataset_evidence
 from .live import latest
 from .measurement_summary import measurement_rows
 from .ordinary_history import ordinary_confirmation
+from .original_records import detail_files, detail_gaps, detail_records, manual_record, original_difference
 from .results_worksheet import _source
 from .worksheet_adoption import (
     Comparison, _ERRORS, _cells, _compatible, _key, _observation_compatible, _professional, _same_facts, matches_table,
@@ -222,7 +223,7 @@ def _observation(result, group, step, draft, linked, comparison, has_word):
     return authored
 
 
-def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False, internal_editor=False):
+def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False, internal_editor=False, check_file=None):
     from .current_results import authored_ordinary_entry, result_conflict, supports_ordinary_entry
     from .result_templates import missing_reading
     by_key = {step_key(d): d for d in drafts}
@@ -245,6 +246,22 @@ def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False, interna
             if draft and draft.get('execution_details'):
                 if row['linked']:
                     _review(row, 'Check linked evidence against the execution details.')
+                else:
+                    required = list(detail_records(step, draft))
+                    if required:
+                        row['requires_original'] = True
+                        missing, issue = detail_gaps(required, check_file)
+                        if issue:
+                            _review(row, issue)
+                        elif missing:
+                            row['missing_records'] = missing
+                    for detail in draft['execution_details']:
+                        if detail['done'] and detail.get('outcome') == 'review':
+                            from .detail_outcomes import detail_step
+                            if reason := result_conflict(detail_step(detail, step), detail):
+                                row['result_conflict'] = reason
+                                _review(row, reason)
+                                break
                 continue
             if draft and draft.get('excluded_from_execution') and draft.get('current_execution') and not row['linked']:
                 row.update(not_applicable=True, saved_result='', saved_comment='N/A')
@@ -294,6 +311,9 @@ def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False, interna
                     and (reason := result_conflict(step, draft))):
                 row['result_conflict'] = reason
                 _review(row, reason)
+            if issue := manual_record(step, draft, row):
+                row['result_conflict'] = issue
+                _review(row, issue)
             # Applicability follows an unchanged execution scope, not a new signature.
             if draft and draft.get('excluded_from_execution'):
                 row['not_applicable'] = True
@@ -340,7 +360,11 @@ def worksheet_body_receipts(comparison, snapshot, projected):
 
 
 def _measurements(rows, ws, store, plan, drafts, linked, comparison, limits):
-    items, history = measurement_rows(ws, store, plan, drafts, linked, limits=limits)
+    unresolved = set()
+    items, history = measurement_rows(ws, store, plan, drafts, linked, limits=limits, unresolved=unresolved)
+    for key in unresolved:
+        if key in rows and rows[key].get('missing_records'):
+            _review(rows[key], 'Check the original measurement assignment in Chapter 6.')
     verified = {step_key(item) for item in items if item['status'] == 'confirmed'}
     if comparison:
         _professional({'measurements': items}, comparison)
@@ -350,7 +374,7 @@ def _measurements(rows, ws, store, plan, drafts, linked, comparison, limits):
         row = rows[key]
         row['linked'] = True
         if item['status'] != 'confirmed' or (not comparison and item['basis'] != 'none'):
-            _review(row, _COMPARE if key in verified else _SOURCE)
+            _review(row, _COMPARE if key in verified else item.get('source_issue') or _SOURCE)
         else:
             confirmed.add(key)
             row['verified_fail'] |= item['outcome'] == 'fail'
@@ -373,7 +397,10 @@ def _retained_row(row, coverage, comparison, basis, scoped, adopted):
     """Select each independent component once, never promote competing alternatives."""
     row['linked'] = True
     active = coverage['applied_result_ids']
-    if coverage['status'] == 'needs_review':
+    if any(not d.get('resolution') for d in coverage.get('word_differences', ())):
+        row['result_conflict'] = 'The report differs from the original. Compare the values in View result sources.'
+        _review(row, row['result_conflict'])
+    elif coverage['status'] == 'needs_review':
         _review(row, 'Review the required measurements and their sources in Report.')
     if active and comparison and comparison.basis != basis and not comparison.unchanged(coverage, basis):
         _review(row, _COMPARE)
@@ -438,6 +465,13 @@ def _dataset(rows, service, plan):
 
 def _retained(rows, service, state, plan, comparison, *, only_keys=None, drafts=None):
     dataset = _dataset(rows, service, plan)
+    for mapping in getattr(state, 'mappings', ()):
+        if (mapping.matrix_id != plan['matrix_id'] or mapping.status == 'confirmed'
+                or mapping.kind not in ('temperature', 'cr', 'mechanical', 'acceptance')):
+            continue
+        target = rows.get((mapping.group_id, mapping.row_id, mapping.step_token))
+        if target and target.get('missing_records'):
+            _review(target, 'Check the pending original measurement assignment in Chapter 6.')
     if not state.results and not dataset and not applied_dataset_evidence(state.outputs):
         return
     context = service.project_context(state.project_id)
@@ -447,6 +481,7 @@ def _retained(rows, service, state, plan, comparison, *, only_keys=None, drafts=
         state, context, dataset, only_keys=only_keys, exclude_retired=True)
     basis = state.outputs[-1]['artifact']['sha256'] if state.outputs else ''
     scoped = {item['result_id'] for item in state.results if measurement(item)}
+    sources = {r['result_id']: r for r in state.results if r['matrix_id'] == plan['matrix_id']}
     for item in coverage['rows']:
         key = step_key(item)
         if key in rows and item['evidence']:
@@ -458,6 +493,15 @@ def _retained(rows, service, state, plan, comparison, *, only_keys=None, drafts=
                 elif temperature.get('alternatives'):
                     _review(rows[key], 'Check the current temperature source and its use in the report.')
             _retained_row(rows[key], item, comparison, basis, scoped, adopted)
+            ids = item['usable_result_ids']
+            if drafts and key in drafts and item['status'] == 'ready' and len(ids) == 1:
+                from .worksheet_drafts import _target
+                source = sources.get(ids[0])
+                if source and step_key(source['target']) == key:
+                    _, step = _target(plan, drafts[key])
+                    if issue := original_difference(step, drafts[key], source):
+                        rows[key]['result_conflict'] = issue
+                        _review(rows[key], issue)
 
 
 def has_exclusion_candidates(drafts, professional):
@@ -481,14 +525,20 @@ def _finish(rows):
         # The same text may be backed by a retained whole-step result.
         if row.pop('na_text', False) and not row['not_applicable']:
             _review(row, 'Confirm the N/A decision in Report. This step still counts as applicable.')
+        if (row['verified_fail'] and not row['decision']
+                and _verdict(row['saved_comment']) in ('pass', 'accept')):
+            row['result_conflict'] = 'The original measurement failed. Check the reported verdict.'
+            _review(row, row['result_conflict'])
         if row['verified_fail']:
             row.update(previous_fail=False, reported_fail=False)
         elif row['previous_fail']:
             _review(row, _SIGNATURE)
-        elif row['reported_fail'] and not row.get('current_result'):
+        elif row['reported_fail'] and not row.get('current_result') and not row.get('missing_records'):
             _review(row, 'Confirm the reported failure in Report.')
         elif row['linked'] and not row['not_applicable'] and not row['verified_pass'] and not row['review_required']:
             _review(row, _SOURCE)
+        if row['linked'] or row['review_required']:
+            row.pop('missing_records', None)
         if row['pending']:
             row['pending_only'] = row['reasons'] == [_PENDING]
         if row['review_required'] or row['verified_fail']:
@@ -566,7 +616,8 @@ def step_evidence(ws, store, plan, *, drafts=None, linked=None, previous_failure
     if linked is None:
         linked = ws.store.associated_steps(project, matrix)
     state, comparison = _word(ws, ws.authoring.repository.get(project), plan)
-    rows = _worksheet(plan, drafts, linked, comparison=comparison, has_word=comparison is not None)
+    rows = _worksheet(plan, drafts, linked, comparison=comparison, has_word=comparison is not None,
+                      check_file=detail_files(ws, state, store))
     if management_events is None:
         management_events = ws.store.management_events(project)
     limits = retest_evidence.completed_steps(management_events, matrix)

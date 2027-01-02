@@ -280,6 +280,10 @@ def test_specialist_template_draft_is_not_a_measurement_or_a_confirmed_observati
     assert preview(lab)['working_copy'] and cells(render.docs[-1])[1] == ['', '']
     ok(client.post(TESTED, json=command(0, **step(2))))
     assert preview(lab)['working_copy'] and cells(render.docs[-1])[1] == [reading, 'Pass']
+    group = ok(client.get('/api/projects/P1/group-completion'))['groups'][1]
+    fact, = group['steps']
+    assert fact['effective_tested'] and fact['outcome'] == 'pass' and fact['missing_records']
+    assert not fact['verified_pass'] and not group['passed'] and not fact.get('result_conflict')
     incomplete = reading.replace('14 nA', '\u2007 nA').replace('18 N', '\u2007 N')
     temperature(client, 1, incomplete, 'Pass')
     assert preview(lab)['working_copy'] and cells(render.docs[-1])[1] == ['', '']

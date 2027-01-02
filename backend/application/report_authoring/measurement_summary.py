@@ -52,7 +52,7 @@ class ResistanceClaims:
     unmapped: bool = False
 
 
-def measurement_rows(ws, store, plan, drafts, blocked, *, overview=False, limits=None, reviews=None, resistance_claims=None):
+def measurement_rows(ws, store, plan, drafts, blocked, *, overview=False, limits=None, reviews=None, resistance_claims=None, unresolved=None):
     """Recheck each claim before collapsing steps. Keep the signed history separate."""
     project, matrix = plan['project_id'], plan['matrix_id']
     sources = store.sources(project, details=False)
@@ -107,6 +107,8 @@ def measurement_rows(ws, store, plan, drafts, blocked, *, overview=False, limits
         target = targets.get(row['claim_id'])
         collect_resistance = resistance_claims is not None and block['metric'] == resistance_claims.metric
         if not target or row['excluded']:
+            if unresolved is not None and not row['excluded']:
+                unresolved.update(step_key(targets[choice]) for choice in row['choices'] if choice in targets)
             if collect_resistance and not row['excluded']:
                 resistance_claims.unmapped = True
                 resistance_claims.ambiguous.update(step_key(targets[choice]) for choice in row['choices'])
@@ -125,7 +127,8 @@ def measurement_rows(ws, store, plan, drafts, blocked, *, overview=False, limits
         initial = verified.get(row.get('baseline_id'))
         if row.get('baseline_id') and not baseline_applies(initial, previous):
             valid = False
-        if valid and check_components(checks, source, block, block['fingerprint']):
+        issue = check_components(checks, source, block, block['fingerprint']) if valid else ''
+        if issue:
             valid = False
         if valid:
             verified[row['id']] = previous
@@ -137,6 +140,8 @@ def measurement_rows(ws, store, plan, drafts, blocked, *, overview=False, limits
                            source_name=source['name'], basis=previous['word_basis'] if valid else '',
                            confirmed_by=previous['confirmed_by'] if valid else '',
                            confirmed_at=previous['confirmed_at'] if valid else '')
+        if issue:
+            measurement['source_issue'] = issue
         if valid and (reference := report_reference(previous)):
             measurement['measurement'] = reference
         if valid and previous.get('measurement_grid'):

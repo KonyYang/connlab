@@ -4,7 +4,6 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { getReportCoverage, type ReportCoverage } from '../../api/reportAuthoringBatch';
 import type { ReportAuthoringState } from '../../api/reportAuthoring';
 import { ReportGroupSteps } from './ReportGroupSteps';
-import { StepReportEvidence } from './StepReportEvidence';
 import { requestJson } from '../../api/client';
 vi.mock('../../api/client', () => ({requestJson: vi.fn()}));
 
@@ -24,10 +23,9 @@ const data: ReportCoverage = {has_confirmed_matrix:true, matrix_id:'M', complete
 
 it('opens a Workbench link at its exact Group and Step and shares the component-level Word differences', async () => {
   vi.mocked(getReportCoverage).mockResolvedValue(data);
-  const view = render(<StepReportEvidence projectId="P" step={step} />);
+  const view = render(<ReportGroupSteps inline projectId="P" state={state} step={step} />);
   const expected = (await screen.findByText(/MF_UMF!O8/)).textContent;
-  const target = screen.getByRole('link') as HTMLAnchorElement;
-  expect(new URL(target.href).searchParams.get('step')).toEqual('5');
+  expect(screen.queryByRole('link')).toBeNull();
   view.unmount();
   render(<ReportGroupSteps projectId="P" state={state} step={step} />);
   const detail = await screen.findByRole('region', { name:'Selected step report evidence' });
