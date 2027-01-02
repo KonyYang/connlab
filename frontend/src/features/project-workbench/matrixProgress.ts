@@ -258,9 +258,10 @@ export function isNotStarted({facts,execution}:StepProgress) {
   return facts?.outcome ? facts.outcome==="not_started" : execution==="not_tested";
 }
 
-export function hasMissingRecords({facts,unique}:StepProgress) {
-  return unique && !!facts?.missing_records?.length && facts.outcome!=="not_started" && !facts.result_conflict &&
-    !wordConflict(facts) && !facts.retest_id && !facts.retest_review;
+export function hasMissingRecords(step: StepProgress) {
+  const {facts,unique} = step;
+  return unique && !!facts?.missing_records?.length && !isNotStarted(step) && facts.outcome!=="ongoing" &&
+    !stepConflict(step) && !facts.retest_id && !facts.retest_review;
 }
 
 export function matchesProgress(step: StepProgress, view: MatrixView) {
@@ -278,6 +279,7 @@ export function matchesProgress(step: StepProgress, view: MatrixView) {
     case "execution_unknown": return step.execution === "unknown";
     case "attention":
       if (isNotStarted(step) || facts?.outcome === "ongoing") return false;
+      if (hasMissingRecords(step)) return true;
       return facts
         ? !!(facts.outcome==="review" || stepConflict(step) || facts.review_required || facts.reported_fail || facts.retest_review ||
              group?.management?.review || step.execution==="incomplete" ||

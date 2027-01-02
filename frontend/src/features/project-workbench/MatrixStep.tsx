@@ -44,7 +44,7 @@ function Hint({result,button,dismiss}: {
   return <div className="wb-step-hint" ref={box} role="tooltip">{result}</div>;
 }
 
-function describeStep(step:StepProgress, loading:boolean, needsReview:boolean) {
+function describeStep(step:StepProgress, loading:boolean, reviewReason?:string) {
   if (loading) return markerLabels.loading[1];
   if (isNotStarted(step)) return executionLabel(step);
   const {execution,facts}=step;
@@ -56,7 +56,7 @@ function describeStep(step:StepProgress, loading:boolean, needsReview:boolean) {
   if (!facts?.pending && !facts?.verified_pass && !facts?.verified_fail && !facts?.reported_fail) {
     labels.add(stepCaption(step));
   }
-  if(needsReview) labels.add("Review required");
+  if(reviewReason) labels.add(reviewReason);
   if(facts?.result_conflict) labels.add(facts.result_conflict);
   if(facts?.saved_comment && facts.outcome!=="not_started") labels.add(facts.saved_comment);
   return Array.from(labels).join(" · ");
@@ -72,8 +72,11 @@ export const MatrixStep = memo(function MatrixStep({step,loading,selected,needsR
   const number=cell.rawToken.match(/^\p{Decimal_Number}+/u)?.[0] ?? cell.rawToken;
   const note=cell.rawToken.slice(number.length);
   const main=stepMarker(step,loading);
-  const missing=hasMissingRecords(step) ? "Original test data missing" : undefined;
-  const description=describeStep(step,loading,needsReview);
+  const recordIssue=hasMissingRecords(step) ? "Original test data missing" : undefined;
+  const reviewReason=needsReview
+    ? stepConflict(step) || recordIssue || step.facts?.reasons?.[0] || "Review required"
+    : undefined;
+  const description=describeStep(step,loading,reviewReason);
   const result=!loading && step.execution==="tested" ? step.facts?.saved_result?.trim() : undefined;
   const previewResult = () => {
     clearTimeout(timer.current);
@@ -88,7 +91,7 @@ export const MatrixStep = memo(function MatrixStep({step,loading,selected,needsR
       className={`runtime-console-matrix-token${selected ? " is-selected" : ""}`}
       data-step-link={unique ? `Open ${cell.groupLabel} · Step ${cell.rawToken} in Test Results` : undefined}
       aria-label={cell.rawToken}
-      aria-description={[cell.groupLabel,cell.testItem,description,missing,result,cell.method,cell.condition,cell.requirement].filter(Boolean).join(" · ")}
+      aria-description={[cell.groupLabel,cell.testItem,description,result,cell.method,cell.condition,cell.requirement].filter(Boolean).join(" · ")}
       aria-keyshortcuts="F2"
       onFocus={() => { if (result && !restoring.current) setShow(true); }}
       onBlur={hide}
@@ -104,13 +107,8 @@ export const MatrixStep = memo(function MatrixStep({step,loading,selected,needsR
       <span className="wb-step-core">
         <StepSymbol marker={main}/>
         <span className="wb-step-number">{number}{note && <sup>{note}</sup>}</span>
-        {missing && <span className="wb-missing" title={missing} onMouseEnter={hide} onMouseLeave={previewResult}>
-          <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6"
-            strokeLinecap="round" strokeLinejoin="round">
-            <path d="M11 2H5a1.5 1.5 0 0 0-1.5 1.5v13A1.5 1.5 0 0 0 5 18h10a1.5 1.5 0 0 0 1.5-1.5V7.5L11 2Zm0 0v5.5h5.5M10 10v2.5m0 2.6v.1"/>
-          </svg>
-        </span>}
-        {needsReview && <span className="wb-step-review"><UiIcon name="bell"/></span>}
+        {reviewReason && <span className="wb-step-review" title={reviewReason}
+          onMouseEnter={hide} onMouseLeave={previewResult}><UiIcon name="bell"/></span>}
       </span>
     </button>
     {show && result && button.current && createPortal(<Hint result={result} button={button.current} dismiss={hide}/>,document.body)}

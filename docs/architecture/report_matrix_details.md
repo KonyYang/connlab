@@ -7,7 +7,7 @@
 | 工作 | 操作 | 生效范围 |
 | --- | --- | --- |
 | 工作台查看步骤 | 单击编号直接定位第 6 章。带复核铃铛的步骤同时展开 Details，其他步骤可按 F2 展开。右键使用系统菜单 | 悬停仅预览已 Done 的已保存结果。返回时保留筛选和当前步骤 |
-| 查缺原始记录 | 点带蓝紫色文件图标的步骤按钮，直接展开第 6 章该步详情。可用 Missing records 筛选 | 每个主步骤计一次。只有一个缺件明细时，直接展开它的 Link reference 入口 |
+| 查复核与缺资料 | 缺资料和待复核步骤共用铃铛。点击步骤按钮直接展开第 6 章详情，缺资料时直接打开资料区 | 顶部待复核按主步骤计数。筛选菜单可选 Missing records。只有一个缺件明细时，直接展开它的 Link reference 入口 |
 | 普通外观检查 | 一行录入或接受建议，勾选 Done | 沿用自动保存，照片可选 |
 | 增加组内步骤 | 第 6 章右键主步骤行，或点步骤编号，选 Insert above 或 Insert below，填项目后 Apply | 从插入位置起，组内后续步骤顺延。Matrix 和第 4–6 章一起更新 |
 | 复制或调整主步骤 | 同一菜单选 Duplicate step、Move up 或 Move down | 只作用于当前组，复制只带计划字段。首步不能上移，末步不能下移 |
@@ -83,6 +83,6 @@ Duplicate step 和 Copy from step 仅复用结构。原步骤默认描述里的 
 
 [判定入口](../../backend/application/report_authoring/original_records.py) 沿用工作表的专业测量类型和读数检查。只有已完成且能核对的手填读数才显示缺件。外观检查、没有读数的 Pending、没有开始的步骤均不要求补文件。未开始透出表格底色，Pending 用浅灰底和问号，实际冲突的黄色优先。
 
-手填的 Pass 或 Fail 可以保留 Done。缺文件只加一个图标，不授予专业确认、整组合格或正式交付资格。补录后按现有测量核验和原文保护规则处理。来源无法读取、分配不唯一和读数矛盾都要核对，保留原输入。明细关联使用原有明细 ID 和文件 ID，同一文件的不同阶段需写明区段。仅关联资料可消除相应的缺文件提示，不能替代专业测量确认。
+手填的 Pass 或 Fail 可以保留 Done。缺资料时显示铃铛和具体原因。专业确认、整组合格和正式交付各自核对所需条件。补录后按现有测量核验和原文保护规则处理。来源无法读取、分配不唯一和读数矛盾都要核对，保留原输入。明细关联使用原有明细 ID 和文件 ID，同一文件的不同阶段需写明区段。仅关联资料可消除相应的缺文件提示，不能替代专业测量确认。
 
 [原始资料回归](../../tests/integration/test_original_records.py) 覆盖手填、测量、来源不可读、温升不一致、同名阶段、带标识工作稿及交付保护。工作台和第 6 章分别验证[入口与筛选](../../frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx)和[精确定位](../../frontend/src/features/report-workspace/ReportStepWorkflow.test.tsx)。
