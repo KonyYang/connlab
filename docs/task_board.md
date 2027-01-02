@@ -2220,11 +2220,11 @@
     },
     "TASK_WORKBENCH_REVIEW_GUIDANCE": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\wb-review-guidance",
       "branch": "codex/workbench-review-guidance",
       "resources": [],
-      "integrated_head": "0d1099fb62e1cdc1d4c32665d56fa684c25f62ef",
+      "integrated_head": "56d25601f7027ae851c870ad94f13fb7944c63f0",
       "task": {
         "task_id": "TASK_WORKBENCH_REVIEW_GUIDANCE",
         "summary": "说明待复核测量的处理方式并精简步骤提示",
@@ -2253,7 +2253,7 @@
         "risk_reasons": [],
         "activation_head": "aae10d8a3633a0eed1f976742aa7a86fc430cddf",
         "started_at": "2027-01-02T06:38:13.859228Z",
-        "updated_at": "2027-01-02T07:05:30.167084Z",
+        "updated_at": "2027-01-02T07:13:51.526499Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -2263,7 +2263,49 @@
           "summary": "User requests audited state corrections and recoverable Chapter 6 result templates with Undo.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_WORKBENCH_REVIEW_GUIDANCE",
+          "subject": "eceeaa483a68b6c63ca9a2cf48b4ecc61b9ab5d2",
+          "summary": "Restore editable Results templates and row text Undo; fix ordinary Fail, professional Refer, and composite outcomes without changing report release authority.",
+          "scope_ok": true,
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "173 focused Python integration tests, 296 frontend tests, production build and git diff --check."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Reviewed the confirmed input and evidence guards, current step summaries, preserved source checks, and template selection and Undo workflow."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "eceeaa483a68b6c63ca9a2cf48b4ecc61b9ab5d2",
+            "primary_before": "e3ab5e012dc8639f042d3c6963ad89feff2b6d53",
+            "integrated_head": "56d25601f7027ae851c870ad94f13fb7944c63f0",
+            "recovered": false
+          },
+          "changed_paths": [
+            "backend/application/group_completion_service.py",
+            "backend/application/report_authoring/detail_outcomes.py",
+            "backend/application/report_authoring/status_evidence.py",
+            "backend/domain/group_progress.py",
+            "docs/architecture/report_matrix_details.md",
+            "frontend/src/features/project-workbench/MatrixStep.tsx",
+            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
+            "frontend/src/features/report-workspace/WorksheetDirect.test.tsx",
+            "frontend/src/features/report-workspace/WorksheetInput.tsx",
+            "frontend/src/features/report-workspace/worksheetEdits.ts",
+            "frontend/src/features/report-workspace/worksheetQuick.ts",
+            "tests/integration/test_current_execution.py",
+            "tests/integration/test_report_execution_details.py"
+          ]
+        }
       }
     }
   }
