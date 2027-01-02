@@ -411,24 +411,27 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(screen.getByRole("button",{name:"2"}).textContent).toBe("2");
   });
 
-  it("shows actual completion, acknowledged ongoing work and the distinct qualifying Acceptable mark",async()=>{
-    progressPreview("cm-1",["1","2","3(a)"]);
+  it("shows actual completion, ongoing work and matching check marks for Pass and Acceptable",async()=>{
+    progressPreview("cm-1",["1","2","3(a)","4"]);
     const base={group_id:"ga",row_id:"r1",state:"tested",effective_tested:true,reasons:[]};
     const steps=[
       {...base,step_token:"1",finished:true,outcome:"acceptable",verified_pass:true,saved_comment:"Acceptable"},
       {...base,step_token:"2",finished:false,outcome:"ongoing",saved_comment:"On-going"},
       {...base,step_token:"3(a)",finished:true,outcome:"refer",saved_comment:"Refer"},
+      {...base,step_token:"4",finished:true,outcome:"pass",verified_pass:true,saved_comment:"Pass"},
     ];
-    const summary={...counts,total:3,applicable:3,tested:3,finished:2,unknown:0,verified_pass:1,pending_review:0};
+    const summary={...counts,total:4,applicable:4,tested:4,finished:3,unknown:0,verified_pass:2,pending_review:0};
     apiMocks.getGroupCompletion.mockResolvedValue(snapshot({summary,groups:[{...initial,summary,status:"in_progress",steps}]}));
     render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
     const group=await screen.findByRole("button",{name:"Open Test Status for Group 1"});
     expect(group.textContent).toBe("Group 1");
-    expect(screen.getByText("2/3 completed")).toBeTruthy();
-    expect(screen.getByRole("button",{name:/Group 1 · In progress · 2\/3 completed/})).toBeTruthy();
+    expect(screen.getByText("3/4 completed")).toBeTruthy();
+    expect(screen.getByRole("button",{name:/Group 1 · In progress · 3\/4 completed/})).toBeTruthy();
     const first=screen.getByRole("button",{name:"1"});
+    const pass=screen.getByRole("button",{name:"4"});
     expect(first.getAttribute("aria-description")).toContain("Acceptable");
-    expect(first.querySelector("svg circle")).toBeTruthy();
+    expect(first.textContent).toBe("✓1");
+    expect(pass.textContent).toBe("✓4");
     expect(first.getAttribute("aria-description")).not.toMatch(/To confirm|To decide/);
     expect(screen.getByRole("button",{name:"2"}).textContent).toBe("◐2");
     expect(screen.getByRole("button",{name:"3(a)"}).textContent).toBe("●3(a)");
@@ -437,7 +440,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(screen.queryByRole("button",{name:"3(a)"})).toBeNull();
     fireEvent.click(group);
     const dialog=screen.getByRole("dialog");
-    expect(dialog.textContent).toContain("2/3 completed");
+    expect(dialog.textContent).toContain("3/4 completed");
     expect(dialog.textContent).not.toContain("Pending review");
     expect(within(dialog).getByRole("button",{name:/Step 2 ·/})).toBeTruthy();
   });
