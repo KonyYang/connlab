@@ -2166,6 +2166,35 @@
         },
         "report": null
       }
+    },
+    "TASK_INTERNAL_WORKSHEET_BASIS": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2027\\01\\01\\01a2d00e-be5b-75c1-980a-8c2263f088ed\\historical-worksheet-basis",
+      "branch": "codex/historical-worksheet-basis",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_INTERNAL_WORKSHEET_BASIS",
+        "summary": "Verify historical worksheet baselines from internal data",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Use saved internal worksheet data for historic baseline checks after report migration. Distinguish a missing old confirmation baseline from an actual result conflict. Preserve current Done and professional checks.",
+        "scope_paths": [
+          "backend/application/report_authoring/worksheet_adoption.py",
+          "backend/application/report_authoring/status_evidence.py",
+          "backend/application/report_authoring/save_results.py",
+          "backend/infrastructure/storage/repositories/report_authoring.py",
+          "tests/integration/test_status_evidence.py",
+          "docs/operational/word_one_way_output.md"
+        ],
+        "risk_reasons": [],
+        "activation_head": "492025d9a9fcaeacf13df51dd0148b9c5fcd9d98",
+        "started_at": "2027-01-02T05:11:47.079596Z",
+        "updated_at": "2027-01-02T05:11:47.079596Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
