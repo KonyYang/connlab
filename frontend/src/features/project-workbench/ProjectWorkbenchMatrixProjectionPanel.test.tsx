@@ -519,7 +519,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(status.textContent).not.toMatch(/Pass|Review/);
   });
 
-  it("shows the saved result of a Done step and opens conflict details on click or F2",async()=>{
+  it("shows one conflict reason and opens conflict details on click or F2",async()=>{
     bindRuntime({schema_version:1,environment:"development",instance_id:"test",default_output_paths:{}});
     const user=userEvent.setup();
     progressPreview("cm-1",["1","2","6(1)"]);
@@ -565,8 +565,8 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(screen.queryByText("Group 1 · Step 1 · "+reason)).toBeNull();
     expect(screen.queryByText(reason)).toBeNull();
     await user.hover(conflict);
-    const result=await screen.findByText("Damage");
-    expect(result.closest(".wb-step-hint")?.textContent).toBe("Damage");
+    const hint=await screen.findByRole("tooltip");
+    expect(hint.textContent).toBe(reason);
     expect(apiMocks.getReportCoverage).not.toHaveBeenCalled();
     const reviewLink={projectId:"P1",matrix:"cm-1",group:"ga",row:"r1",token:"1",basis:true,panel:"details"};
     await user.click(conflict);
@@ -592,7 +592,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     {state:"not_tested",outcome:"not_started",saved_result:"Draft damage"},
     {state:"tested",outcome:"not_started",effective_tested:false,saved_result:"Previous damage"},
     {state:"tested",outcome:"review",effective_tested:true,saved_result:"  "},
-  ])("hides the result tooltip for a non-Done step or a blank result (%j)",async record=>{
+  ])("shows a review reason even without a saved result and omits hints for unstarted steps (%j)",async record=>{
     progressPreview("cm-1",["1"]);
     const reasons=["Check the current result and its Matrix conditions in Report.","Review the previous decision."];
     const steps=[{group_id:"ga",row_id:"r1",step_token:"1",word_state:"conflict",reasons,...record}];
@@ -602,14 +602,15 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     const button=await screen.findByRole("button",{name:"1"});
     expect(button.hasAttribute("data-conflict")).toBe(record.outcome==="review");
     expect(button.textContent).toBe(record.outcome==="review" ? "!1" : "1");
+    const expected=record.outcome==="review" ? "Check report · Conflicting result" : undefined;
     fireEvent.focus(button);
-    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(screen.queryByRole("tooltip")?.textContent).toBe(expected);
     fireEvent.blur(button);
     vi.useFakeTimers();
     try {
       fireEvent.mouseEnter(button);
       act(()=>vi.advanceTimersByTime(300));
-      expect(screen.queryByRole("tooltip")).toBeNull();
+      expect(screen.queryByRole("tooltip")?.textContent).toBe(expected);
     } finally { vi.useRealTimers(); }
     const description=button.getAttribute("aria-description");
     if (record.outcome==="review") expect(description).toContain("Check report");
@@ -655,7 +656,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(screen.queryByRole("tooltip")).toBeNull();
     const two=screen.getByRole("button",{name:"2"});
     fireEvent.focus(two);
-    expect(screen.getByRole("tooltip").textContent).toBe("Crack found");
+    expect(screen.queryByRole("tooltip")).toBeNull();
     fireEvent.keyDown(two,{key:"Escape"});
     expect(screen.queryByRole("tooltip")).toBeNull();
     fireEvent.blur(two);
@@ -680,9 +681,10 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(screen.queryByRole("button",{name:"10"})).toBeNull();
   });
 
-  it("dismisses the result tooltip on window resize without changing keyboard focus",async()=>{
+  it("dismisses the review tooltip on window resize without changing keyboard focus",async()=>{
     progressPreview("cm-1",["3(a)"]);
-    const steps=[{group_id:"ga",row_id:"r1",step_token:"3(a)",state:"tested",saved_result:"Damage"}];
+    const steps=[{group_id:"ga",row_id:"r1",step_token:"3(a)",state:"tested",
+      saved_result:"Damage",result_conflict:"Compare the saved result with the original reading."}];
     apiMocks.getGroupCompletion.mockResolvedValueOnce(snapshot({groups:[{...initial,steps}]}));
     render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
     await screen.findByText("0/1 tested");
@@ -690,7 +692,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     act(()=>step.focus());
     const description=step.getAttribute("aria-description");
     const hint=screen.getByRole("tooltip");
-    expect(hint.textContent).toBe("Damage");
+    expect(hint.textContent).toBe("Compare the saved result with the original reading.");
     fireEvent.scroll(hint);
     expect(hint.isConnected).toBe(true);
     fireEvent(window,new Event("resize"));
@@ -848,7 +850,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(target.hasAttribute("data-conflict")).toBe(true);
     expect(screen.queryByText("Group 1 · Step 3(a) · "+blocked)).toBeNull();
     fireEvent.focus(target);
-    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(screen.getByRole("tooltip").textContent).toBe(blocked);
     fireEvent.click(target);
     expect(open).toHaveBeenCalledWith({projectId:"P1",matrix:"cm-1",group:"ga",row:"r1",token:"3(a)",panel:"details"});
     const current={...summary,conflict:0,applicable:1,not_applicable:1};
@@ -937,7 +939,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
       expect(token(step).getAttribute("aria-description")).toContain(report);
     }
     fireEvent.focus(token("3"));
-    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(screen.getByRole("tooltip").textContent).toBe("Review required");
   });
 
 
@@ -993,10 +995,10 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     for (const step of [pass,fail]) {
       expect(step.hasAttribute("data-conflict")).toBe(false);
       expect(step.getAttribute("aria-description")).toContain("Original test data missing");
-      expect(bell(step)?.title).toBe("Original test data missing");
+      expect(bell(step)?.hasAttribute("title")).toBe(false);
     }
     expect(check.hasAttribute("data-conflict")).toBe(true);
-    expect(bell(check)?.title).toBe(conflict);
+    expect(check.getAttribute("aria-description")).toContain(conflict);
     expect(pending.getAttribute("data-report")).toBe("pending");
     expect(pending.textContent).toContain("?");
     expect(token("4").getAttribute("data-report")).toBe("not_tested");
@@ -1004,10 +1006,12 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(screen.getByText("0 verified")).toBeTruthy();
 
     const user=userEvent.setup();
-    await user.hover(bell(pass)!);
-    expect(screen.queryByRole("tooltip")).toBeNull();
     await user.hover(pass.querySelector(".wb-step-number")!);
-    expect((await screen.findByRole("tooltip")).textContent).toBe("20 mΩ");
+    expect((await screen.findByRole("tooltip")).textContent).toBe("Original test data missing");
+    await user.hover(bell(pass)!);
+    expect((await screen.findByRole("tooltip")).textContent).toBe("Original test data missing");
+    await user.unhover(pass);
+    expect(screen.queryByRole("tooltip")).toBeNull();
     fireEvent.click(pass);
     expect(launch).toHaveBeenCalledTimes(1);
     expect(launch).toHaveBeenLastCalledWith(expect.objectContaining({token:"1",panel:"sources"}));

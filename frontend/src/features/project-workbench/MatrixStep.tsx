@@ -19,9 +19,9 @@ export function StepSymbol({marker}:{marker:StepMarker}) {
   return <span aria-hidden="true" data-marker={marker}>{symbol}</span>;
 }
 
-// The tooltip stays outside the scrollable table and uses the saved worksheet result.
-function Hint({result,button,dismiss}: {
-  result:string; button:HTMLButtonElement; dismiss:()=>void;
+// Keep the review reason visible outside the scrollable table.
+function Hint({reason,button,dismiss}: {
+  reason:string; button:HTMLButtonElement; dismiss:()=>void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -41,7 +41,7 @@ function Hint({result,button,dismiss}: {
       window.removeEventListener("resize",hide);
     };
   },[button,dismiss]);
-  return <div className="wb-step-hint" ref={box} role="tooltip">{result}</div>;
+  return <div className="wb-step-hint" ref={box} role="tooltip">{reason}</div>;
 }
 
 function describeStep(step:StepProgress, loading:boolean, reviewReason?:string) {
@@ -73,27 +73,27 @@ export const MatrixStep = memo(function MatrixStep({step,loading,selected,needsR
   const note=cell.rawToken.slice(number.length);
   const main=stepMarker(step,loading);
   const recordIssue=hasMissingRecords(step) ? "Original test data missing" : undefined;
+  const defaultReviewReason=step.facts?.reported_fail ? "Reported failure" : "Review required";
   const reviewReason=needsReview
-    ? stepConflict(step) || recordIssue || step.facts?.reasons?.[0] || "Review required"
+    ? stepConflict(step) || recordIssue || step.facts?.reasons?.[0] || defaultReviewReason
     : undefined;
   const description=describeStep(step,loading,reviewReason);
-  const result=!loading && step.execution==="tested" ? step.facts?.saved_result?.trim() : undefined;
-  const previewResult = () => {
+  const previewReason = () => {
     clearTimeout(timer.current);
-    if (result) timer.current = window.setTimeout(() => setShow(true),250);
+    timer.current = window.setTimeout(() => setShow(true),250);
   };
   return <span className="wb-step">
     <button
-      onMouseEnter={previewResult}
+      onMouseEnter={reviewReason ? previewReason : undefined}
       onMouseLeave={hide}
       ref={button} type="button" data-report={main}
       data-conflict={main!=="not_tested" && main!=="not_applicable" && stepConflict(step) ? true : undefined}
       className={`runtime-console-matrix-token${selected ? " is-selected" : ""}`}
       data-step-link={unique ? `Open ${cell.groupLabel} · Step ${cell.rawToken} in Test Results` : undefined}
       aria-label={cell.rawToken}
-      aria-description={[cell.groupLabel,cell.testItem,description,result,cell.method,cell.condition,cell.requirement].filter(Boolean).join(" · ")}
+      aria-description={[cell.groupLabel,cell.testItem,description,cell.method,cell.condition,cell.requirement].filter(Boolean).join(" · ")}
       aria-keyshortcuts="F2"
-      onFocus={() => { if (result && !restoring.current) setShow(true); }}
+      onFocus={() => { if (reviewReason && !restoring.current) setShow(true); }}
       onBlur={hide}
       onKeyDown={event => {
         if (event.key === " " || (event.key === "Enter" && event.repeat)) event.preventDefault();
@@ -107,10 +107,10 @@ export const MatrixStep = memo(function MatrixStep({step,loading,selected,needsR
       <span className="wb-step-core">
         <StepSymbol marker={main}/>
         <span className="wb-step-number">{number}{note && <sup>{note}</sup>}</span>
-        {reviewReason && <span className="wb-step-review" title={reviewReason}
-          onMouseEnter={hide} onMouseLeave={previewResult}><UiIcon name="bell"/></span>}
+        {reviewReason && <span className="wb-step-review"><UiIcon name="bell"/></span>}
       </span>
     </button>
-    {show && result && button.current && createPortal(<Hint result={result} button={button.current} dismiss={hide}/>,document.body)}
+    {show && reviewReason && button.current && createPortal(
+      <Hint reason={reviewReason} button={button.current} dismiss={hide}/>,document.body)}
   </span>;
 });
