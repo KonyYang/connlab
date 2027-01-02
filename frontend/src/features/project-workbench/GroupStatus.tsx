@@ -4,7 +4,7 @@ import {noteChanged} from "../../api/reportEvidenceChanges";
 import {ApiRequestError,updateGroupCompletion,type TestGroup} from "../../api/client";
 import {ActionButton,IconButton} from "../../components/common/Actions";
 import {UiIcon} from "../../components/common/UiIcon";
-import {executionLabel,executionLabels,groupLabel,countProgress,isNotStarted,isRemaining,stepCaption,stepConflict,reviewCount,type StepProgress} from "./matrixProgress";
+import {executionLabel,executionLabels,groupLabel,countProgress,isNotStarted,isRemaining,needsStepReview,stepCaption,stepConflict,reviewCount,type StepProgress} from "./matrixProgress";
 import type {useOverviewReads} from "./overviewReads";
 import {actionLabels,useGroupCommands} from "./groupCommands";
 import {ManagementActions,ManagementForm,ManagementHistory} from "./GroupManagement";
@@ -73,7 +73,7 @@ function actionReason(step:StepProgress) {
   const facts=step.facts;
   return [...new Set([
     facts?.verified_fail && "Verified Fail",
-    facts?.reported_fail && "Fail reported",
+    facts?.reported_fail && !facts.verified_fail && "Fail reported",
     facts?.previous_fail && "Previous Fail",
     facts?.retest_review ? !facts.reasons?.length && "Recheck evidence after retest" : facts?.review_required && "Review required",
     facts?.outcome ? !facts.verified_fail && !facts.reported_fail && stepCaption(step) :
@@ -88,11 +88,9 @@ function GroupSteps({item,steps:all,open,disabled}:Pick<DetailsProps,"item"|"ste
   const retests=all.filter(step=>step.facts?.retest_id);
   const steps=all.filter(step=>!step.facts?.retest_id);
   const next=steps.find(step=>step.cell.rawToken===item.next_step && isRemaining(step));
-  const exceptional=(step:StepProgress)=>!isNotStarted(step) &&
-    (step.facts?.verified_fail || step.facts?.reported_fail || step.facts?.review_required ||
-     step.facts?.retest_review || step.facts?.outcome==="review" || step.facts?.result_conflict ||
-     step.execution==="incomplete" || step.execution==="conflict");
-  const priority=steps.filter(exceptional);
+  const exceptional=(step:StepProgress)=>needsStepReview(step) || !isNotStarted(step) && !!step.facts?.verified_fail;
+  const priority=steps.filter(needsStepReview);
+  const failures=steps.filter(step=>exceptional(step) && !needsStepReview(step));
   const remaining=steps.filter(step=>step!==next && !exceptional(step) && isRemaining(step));
   const pending=steps.filter(step=>step.facts?.finished==null && !exceptional(step) &&
     step.execution==="tested" && !step.facts?.verified_pass);
@@ -109,6 +107,7 @@ function GroupSteps({item,steps:all,open,disabled}:Pick<DetailsProps,"item"|"ste
   }
   return <>
     {retests.length>0 && <section><strong>Retest required · {retests.length}</strong>{retests.map(row)}</section>}
+    {failures.length>0 && <section><strong>Failed steps</strong>{failures.map(row)}</section>}
     {priority.length>0 && <section><strong>Check steps</strong>{priority.map(row)}</section>}
     {next && !exceptional(next) && <section><strong>Next step</strong>{row(next,0)}</section>}
     {remaining.length>0 && <details open={!priority.length && !next && !item.historical}>
@@ -211,7 +210,7 @@ export function GroupDetails({project,item,reads,steps,close,open,dirty,saving}:
       {!!s.applicable && <span>{countProgress(s)}</span>}</div>
     {item.historical && <p>Earlier completion{item.completed_at && " · "+item.completed_at.slice(0,10)} counts. Missing step records do not need to be re-entered.</p>}
     {item.status==="check_completion" && <p>Earlier completion conflicts with current records. Check the steps below.</p>}
-    <p>{[s.verified_pass && s.verified_pass+" passed",reviewCount(s),
+    <p>{[s.verified_pass && s.verified_pass+" passed",reviewCount(s,steps.filter(needsStepReview).length),
       s.not_applicable && s.not_applicable+" N/A",s.unknown && s.unknown+" unknown"].filter(Boolean).join(" · ")}</p>
     {!edit && <ManagementActions item={item} commands={commands}/>}
     </>}

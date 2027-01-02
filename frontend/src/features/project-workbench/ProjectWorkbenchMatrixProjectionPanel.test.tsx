@@ -536,6 +536,34 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(status.textContent).not.toContain("Review");
   });
 
+  it("shares the review count and legend while preserving the recorded verdict",async()=>{
+    bindRuntime({schema_version:1,environment:"development",instance_id:"test",default_output_paths:{}});
+    const user=userEvent.setup();
+    progressPreview("cm-1",["1","2","3"]);
+    const base={group_id:"ga",row_id:"r1",state:"tested",effective_tested:true,reasons:[]};
+    const steps=[
+      {...base,step_token:"1",outcome:"fail",verified_fail:true,reported_fail:true,finished:true},
+      {...base,step_token:"2",outcome:"review",saved_comment:"Pass",saved_result:"1",finished:false},
+      {...base,step_token:"3",outcome:"ongoing",review_required:true,finished:false},
+    ];
+    const summary={...counts,total:3,applicable:3,tested:3,finished:1,unknown:0,verified_fail:1,review_required:2};
+    apiMocks.getGroupCompletion.mockResolvedValue(snapshot({summary,groups:[{...initial,summary,status:"in_progress",steps}]}));
+    render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
+    const review=await screen.findByRole("button",{name:"1 step to review"});
+    expect(screen.getByRole("button",{name:"1"}).querySelector(".wb-step-review")).toBeNull();
+    expect(screen.getByRole("button",{name:"3"}).querySelector(".wb-step-review")).toBeNull();
+    const heading=screen.getByRole("button",{name:"Open Test Status for Group 1"});
+    expect(heading.getAttribute("title")).toContain("Step 2 · Visual · Pass · Review required");
+    await user.click(screen.getByText("Step status"));
+    expect(screen.getByText("Review required",{selector:".wb-key .wb-step-review"}).querySelector("svg")).toBeTruthy();
+    expect(document.querySelector('.wb-key [data-marker="review"]')).toBeNull();
+    await user.click(screen.getByText("Details",{selector:".wb-chapter-progress summary"}));
+    expect(screen.getByText("1 pending review")).toBeTruthy();
+    await user.click(review);
+    expect(screen.queryByRole("button",{name:"1"})).toBeNull();
+    expect(screen.getByRole("button",{name:"2"})).toBeTruthy();
+  });
+
   it("shows one conflict reason and opens conflict details on click or F2",async()=>{
     bindRuntime({schema_version:1,environment:"development",instance_id:"test",default_output_paths:{}});
     const user=userEvent.setup();
