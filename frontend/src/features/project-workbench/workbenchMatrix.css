@@ -135,6 +135,7 @@
 }
 .wb-progress .wb-step .wb-step-core { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
 .wb-progress .wb-step .wb-step-number { font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.wb-progress .wb-step-number > sup { font-size: 0.72em; line-height: 0; }
 .wb-progress .wb-step [data-marker], .wb-key [data-marker] > span {
   font-family: "Segoe UI Symbol", "Segoe UI", sans-serif;
   font-weight: 700;
