@@ -2123,7 +2123,7 @@
   "tasks": {
     "TASK_WORKBENCH_DONE_RESULT_HINT": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\wb-result-tooltip",
       "branch": "codex/workbench-done-result-hint",
       "resources": [],
@@ -2181,50 +2181,17 @@
         "risk_reasons": [],
         "activation_head": "2062dc8996bee5648713cacb7553b86ad51f613c",
         "started_at": "2027-01-01T08:52:00.853878Z",
-        "updated_at": "2027-01-02T01:21:51.422638Z",
+        "updated_at": "2027-01-02T01:28:18.001894Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
           "stage": "revision",
           "status": "running",
-          "summary": "User confirms On-going steps should show the blue half-filled circle. Keep explicit On-going when an unfilled measurement template would otherwise infer Pending.",
+          "summary": "User asks for a trailing bell only on steps included in the existing Needs review filter; keep the primary status and color.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
-          "subject": "7d729a780ced7d0fe151fd72128818503fd7b4b4",
-          "summary": "Honor explicit On-going when a Done step has an unfilled measurement template. Keep the Pending and incomplete-verdict safeguards.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/report_authoring/current_results.py",
-            "backend/application/report_authoring/status_evidence.py",
-            "backend/domain/group_progress.py",
-            "tests/integration/test_current_execution.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "94 isolated integration tests passed across current execution, workspace progress, evidence and report output. The focused test reproduced the old Pending status for On-going and Ongoing."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Self-reviewed the narrow status/evidence and compatibility changes. git diff --check passed."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "7d729a780ced7d0fe151fd72128818503fd7b4b4",
-            "primary_before": "11b1e702e5711c71756572516aa89dd0daea43b9",
-            "integrated_head": "b480092cd07fe018cd3a1971b77b99f5a23a7f56",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
