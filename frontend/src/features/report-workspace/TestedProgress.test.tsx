@@ -157,6 +157,28 @@ it('labels group Test Status once when a reported failure also needs review',asy
   expect(screen.getByRole('option',{name:'9 · 0/3 done · Test Status · 1 reported · 1 to review'})).toBeTruthy();
 });
 
+it('uses current group review totals for the same execution revision',async()=>{
+  const counts={total:3,applicable:3,eligible:3,tested:3,not_applicable:0,conflict:0,incomplete:0,unknown:0,not_tested:0};
+  vi.mocked(getWorksheet).mockResolvedValue({...scope,revision:1,groups:[
+    {id:'g',label:'9',rows:steps},{id:'h',label:'10',rows:steps},
+  ]});
+  vi.mocked(getTested).mockResolvedValue({...base,rows:tested,group_counts:{g:counts,h:counts}});
+  vi.mocked(getGroupCompletion).mockResolvedValue({project_id:'T',confirmed_matrix_id:'matrix',revision:base.revision,groups:[
+    {group_id:'g',steps:[
+      {...tested[0],outcome:'ongoing',evidence_review_required:true},
+      {...tested[1],outcome:'fail',verified_fail:true,evidence_review_required:true},
+      {...tested[2],outcome:'pass'},
+    ],summary:{...counts,finished:2,verified_fail:1,review_required:0}},
+    {group_id:'h',steps:[
+      {...tested[3],outcome:'review',saved_comment:'Pass',evidence_review_required:false},
+      {...tested[4],outcome:'pass'},{...tested[5],outcome:'pass'},
+    ],summary:{...counts,finished:2,review_required:1}},
+  ]} as GroupCompletion);
+  show();
+  await screen.findByRole('option',{name:'9 · 3/3 done · Test Status · 1 failed'});
+  expect(screen.getByRole('option',{name:'10 · 3/3 done · Test Status · 1 to review'})).toBeTruthy();
+});
+
 it.each([false,true])('reconciles a conflict via Details without re-reading evidence · independent review %s',async(otherReview)=>{
   const current={...tested[0],restriction:'conflict' as const,effective_tested:false,eligible:false,blocked:'Exclusion changed'};
   const active=[current,...tested.slice(1)];

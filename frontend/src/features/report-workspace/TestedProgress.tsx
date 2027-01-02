@@ -43,7 +43,8 @@ function useGroupResults(project:string,matrix:string,enabled:boolean,source?:st
 }
 
 // One snapshot, ordered by the Matrix rather than by response or signing order.
-function testedProgress(groups:WorksheetGroup[],data?:TestedSnapshot,results?:Map<string,TestGroup>|null) {
+function testedProgress(groups:WorksheetGroup[],data?:TestedSnapshot,results?:Map<string,TestGroup>|null,
+  evidenceCurrent=false) {
   if(!data) return;
   const items=new Map(data.rows.map(row=>[rowKey(row),row]));
   const byGroup=groups.map(group=>group.rows.map((step,index)=>({
@@ -74,9 +75,10 @@ function testedProgress(groups:WorksheetGroup[],data?:TestedSnapshot,results?:Ma
       const index=byGroup[i].findIndex(item=>item.key===rowKey(step));
       return index<0 ? [] : [{index,step}];
     }) ?? [];
-    // A Tested receipt can resolve an execution conflict without changing the
-    // evidence. Count each step once even if both still need attention.
-    const review=counts && result ? counts.conflict+counts.incomplete+result.steps.filter(step=>{
+    // Current outcomes include measurement issues and omit On-going and cleared Done.
+    // Reconcile older or lagging evidence with the latest execution receipt.
+    const resolved=evidenceCurrent && result?.steps.some(step=>step.outcome);
+    const review=resolved ? evidence?.review_required : counts && result ? counts.conflict+counts.incomplete+result.steps.filter(step=>{
       if(!step.evidence_review_required) return false;
       const current=items.get(rowKey(step));
       return current && current.restriction!=='conflict' && current.restriction!=='incomplete';
@@ -190,7 +192,10 @@ function useProgress({onExecuting,project,matrix,matrixRevision,onNewerPlan,grou
   const outdated=snapshot && (snapshot.management ?? 0)<latest.management;
   const behind=data && (data.revision<latest.execution || (data.management_revision ?? 0)<latest.management);
   const results=snapshot===null || outdated?null:snapshot?.groups;
-  const progress=useMemo(()=>behind?undefined:testedProgress(groups,data,results),[groups,data,results,behind]);
+  const evidenceCurrent=!!(data && snapshot && snapshot.revision===data.revision &&
+    (snapshot.management ?? 0)===(data.management_revision ?? 0));
+  const progress=useMemo(()=>behind?undefined:testedProgress(groups,data,results,evidenceCurrent),
+    [groups,data,results,evidenceCurrent,behind]);
   const current=progress?.summaries.get(group.id);
   const eligible=current?.eligible ?? 0;
   const [checking,setChecking]=useState(false);
