@@ -2205,11 +2205,11 @@
     },
     "TASK_INTERNAL_WORKSHEET_BASIS": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2027\\01\\01\\01a2d00e-be5b-75c1-980a-8c2263f088ed\\historical-worksheet-basis",
       "branch": "codex/historical-worksheet-basis",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "f414a891ebf289804598e097e9cc1a539a8c560d",
       "task": {
         "task_id": "TASK_INTERNAL_WORKSHEET_BASIS",
         "summary": "Verify historical worksheet baselines from internal data",
@@ -2228,9 +2228,64 @@
         "risk_reasons": [],
         "activation_head": "492025d9a9fcaeacf13df51dd0148b9c5fcd9d98",
         "started_at": "2027-01-02T05:11:47.079596Z",
-        "updated_at": "2027-01-02T05:16:14.028571Z",
+        "updated_at": "2027-01-02T05:26:46.411843Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "subject": "384f71787e2535b62cd0f1b7f2b13fe9fad780b8",
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "384f71787e2535b62cd0f1b7f2b13fe9fad780b8",
+            "primary_before": "cf002157dced0120338f2a94474f185bb5359c1a",
+            "integrated_head": "f414a891ebf289804598e097e9cc1a539a8c560d",
+            "recovered": false
+          },
+          "roles": {
+            "qa": {
+              "summary": "Relevant integration suite and read-only project replay.",
+              "status": "passed"
+            },
+            "reviewer": {
+              "summary": "Same-agent focused diff review against the report, workbench, and Done paths.",
+              "status": "passed"
+            },
+            "developer": {
+              "summary": "Implemented and verified the scoped backend path.",
+              "status": "passed"
+            }
+          },
+          "version": 1,
+          "task_id": "TASK_INTERNAL_WORKSHEET_BASIS",
+          "scope_ok": true,
+          "schema": "connlab.sol-task-report",
+          "changed_paths": [
+            "backend/application/report_authoring/ordinary_history.py",
+            "backend/application/report_authoring/save_results.py",
+            "backend/application/report_authoring/status_evidence.py",
+            "backend/application/report_authoring/worksheet_adoption.py",
+            "backend/infrastructure/storage/repositories/report_authoring.py",
+            "docs/operational/word_one_way_output.md",
+            "tests/integration/test_status_evidence.py"
+          ],
+          "summary": "A migrated report verifies old confirmations from saved worksheet snapshots. Missing baselines produce a precise review reason and a verified empty ordinary row can be confirmed with Done.",
+          "validation": [
+            {
+              "summary": "153 passed, 1 Office test deselected.",
+              "status": "passed",
+              "command": "python scripts/run_qa.py -- -q -m \"not office_integration\" tests/integration/test_status_evidence.py tests/integration/test_signed_ordinary_results.py tests/integration/test_current_report_output.py tests/integration/test_worksheet_adoption.py tests/integration/test_word_one_way_output.py tests/integration/test_done_progress.py"
+            },
+            {
+              "summary": "Exact missing-baseline review reason, no result conflict, eligible to confirm the current entry with Done.",
+              "status": "passed",
+              "command": "Read-only replay of project DL-2026-11-004, Group 1, Step 1"
+            },
+            {
+              "summary": "Exact local scope and whitespace checked.",
+              "status": "passed",
+              "command": "git diff --check master...HEAD"
+            }
+          ]
+        }
       }
     }
   }
