@@ -2123,7 +2123,7 @@
   "tasks": {
     "TASK_WORKBENCH_DONE_RESULT_HINT": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\wb-result-tooltip",
       "branch": "codex/workbench-done-result-hint",
       "resources": [],
@@ -2149,56 +2149,17 @@
         "risk_reasons": [],
         "activation_head": "2062dc8996bee5648713cacb7553b86ad51f613c",
         "started_at": "2027-01-01T08:52:00.853878Z",
-        "updated_at": "2027-01-01T10:00:16.458193Z",
+        "updated_at": "2027-01-02T00:14:41.415961Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
           "stage": "revision",
           "status": "running",
-          "summary": "User asks for only the main status before each workbench step number and no trailing icons.",
+          "summary": "用户确认继续调整工作台步骤交互。移除右键弹窗，F2 和缺原始资料提示定位第 6 章，保留主状态、复核及交付保护。仅本地交付。",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
-          "subject": "ed0fc4623440102df62cc0ad85272d5d37cd28b4",
-          "summary": "Show at most one leading Workbench status symbol per step. Remove all trailing symbols and their legend entries. Keep failure reports and retest information in existing details and filters.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/project-workbench/MatrixStep.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
-            "frontend/src/features/project-workbench/matrixProgress.test.ts",
-            "frontend/src/features/project-workbench/matrixProgress.ts",
-            "frontend/src/features/project-workbench/workbenchMatrix.css"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "150 focused frontend tests passed, covering primary states, reported failures, active retests, review after retest, and the legend. The regression tests reproduced trailing flags and retest marks on the prior code."
-            },
-            {
-              "status": "passed",
-              "summary": "TypeScript and Vite build passed with the existing chunk-size warning."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Self-reviewed the six-file visual change and checked that the underlying review, result and group filters are unchanged. git diff --check passed."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "ed0fc4623440102df62cc0ad85272d5d37cd28b4",
-            "primary_before": "d8ca0d53e671ef2ca1af165f8fd75710e238f297",
-            "integrated_head": "1e9748e80f9f34840c184a66bc85889e12547f32",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
