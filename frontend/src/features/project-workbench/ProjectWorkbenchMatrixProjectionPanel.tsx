@@ -172,9 +172,8 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
   const loadingStatus = loadingGroups && !completionError;
   const markers = new Set(steps.map(step=>stepMarker(step,loadingStatus)));
   const summary=completion?.summary;
-  // This total has the same scope as the Pending filter, even while the
-  // engineer is looking at a different subset of the Matrix.
-  const missing=steps.filter(step=>matchesProgress(step,{search:"",filter:"missing"})).length;
+  const hasMissing=steps.some(hasMissingRecords);
+  // The Pending and Needs review totals include every group, regardless of the current filter.
   const unverifiedPass=steps.some(step=>step.facts?.outcome==="pass" && !step.facts.verified_pass);
   const pending=steps.filter(step=>matchesProgress(step,{search:"",filter:"pending"})).length;
   const filterLabels=summary?.finished==null ? filters : {...filters,tested:"Done",not_tested:"Not started"};
@@ -224,8 +223,6 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
             onClick={()=>setFilter({search:"",filter:"fail"})}>× {summary.verified_fail} failed</button>}
           {!!summary.reported_fail && <button type="button" className="wb-issue wb-reported"
             onClick={()=>setFilter({search:"",filter:"reported"})}>{summary.reported_fail} reported</button>}
-          {missing>0 && <button type="button" className="wb-issue wb-records" aria-pressed={view.filter==="missing"}
-            onClick={()=>setFilter({search:"",filter:view.filter==="missing"?"all":"missing"})}>Missing records {missing}</button>}
           {attention>0 && <><span className="wb-review-scope">All groups</span><ActionButton icon="bell" size="compact" variant="quiet" className="wb-review"
             onClick={()=>setFilter({search:"",filter:view.filter==="attention"?"all":"attention"})}
             aria-pressed={view.filter==="attention"}>{countLabel(attention,"step")} to review</ActionButton></>}
@@ -245,7 +242,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
             onChange={event => setFilter({...view,search:event.target.value})}/>
           <select className="cl-select" aria-label="Filter steps" value={view.filter}
             onChange={event => setFilter({...view,filter:event.target.value as Filter})}>
-            {Object.entries(filterLabels).filter(([key])=>key!=="missing" || missing || view.filter==="missing").map(([key,label]) => <option key={key} value={key}>{label}</option>)}
+            {Object.entries(filterLabels).filter(([key])=>key!=="missing" || hasMissing || view.filter==="missing").map(([key,label]) => <option key={key} value={key}>{label}</option>)}
           </select>
         </div>
       </ActionBar>

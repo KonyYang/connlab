@@ -959,53 +959,75 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(apiMocks.getReportCoverage).not.toHaveBeenCalled();
   });
 
-  it("keeps the engineer verdict and counts missing records once per main step",async()=>{
+  it("unifies review and missing records in one bell and routes each step to its details",async()=>{
     bindRuntime({schema_version:1,environment:"development",instance_id:"test",default_output_paths:{}});
-    progressPreview("cm-1",["1","2","3","4"]);
-    const steps=["pass","fail","pending","not_started"].map((outcome,i)=>({
-      group_id:"ga",row_id:"r1",step_token:String(i+1),outcome,state:i===3?"not_tested":"tested",
-      effective_tested:i!==3,finished:i<2,saved_result:i<2?"20 mΩ":"",reasons:[],
-      missing_records:i<2?[{label:"LLCR"},{label:"CR"}]:undefined,
-    }));
-    const summary={...counts,total:4,applicable:4,tested:3,finished:2,unknown:0,verified_pass:0};
+    progressPreview("cm-1",["1","2","3","4","5","6"]);
+    const base={group_id:"ga",row_id:"r1",state:"tested",effective_tested:true,finished:false,reasons:[]};
+    const missing=[{label:"LLCR"},{label:"CR"}];
+    const conflict="The report and original readings differ.";
+    const steps=[
+      {...base,step_token:"1",outcome:"pass",finished:true,saved_result:"20 mΩ",missing_records:missing},
+      {...base,step_token:"2",outcome:"fail",finished:true,saved_result:"21 mΩ",missing_records:missing,reported_fail:true},
+      {...base,step_token:"3",outcome:"pending"},
+      {...base,step_token:"4",outcome:"not_started",state:"not_tested",effective_tested:false,missing_records:missing},
+      {...base,step_token:"5",outcome:"review",result_conflict:conflict,review_required:true,missing_records:missing},
+      {...base,step_token:"6",outcome:"ongoing",effective_tested:false,missing_records:missing},
+    ];
+    const summary={...counts,total:6,applicable:6,tested:4,finished:2,unknown:0,verified_pass:0};
     apiMocks.getGroupCompletion.mockResolvedValue(snapshot({summary,groups:[{...initial,summary,status:"in_progress",steps}]}));
     const launch=vi.fn();
     render(<LaunchWorksheet.Provider value={launch}><ProjectWorkbenchMatrixProjectionPanel projectId="P1"/></LaunchWorksheet.Provider>);
-    const filter=await screen.findByRole("button",{name:"Missing records 2"});
-    const pass=screen.getByRole("button",{name:"1"});
-    const fail=screen.getByRole("button",{name:"2"});
+    const review=await screen.findByRole("button",{name:"3 steps to review"});
+    const filter=screen.getByRole("combobox",{name:"Filter steps"});
+    expect(screen.queryByRole("button",{name:/Missing records/})).toBeNull();
+    const token=(n:string)=>screen.getByRole("button",{name:n});
+    const bell=(button:HTMLElement)=>button.querySelector<HTMLElement>(".wb-step-number + .wb-step-review");
+    const pass=token("1"), fail=token("2"), check=token("5"), pending=token("3");
     expect(pass.getAttribute("data-report")).toBe("pass");
     expect(fail.getAttribute("data-report")).toBe("fail");
-    expect(pass.hasAttribute("data-conflict")).toBe(false);
-    for (const step of [pass,fail]) {
+    for (const step of [pass,fail,check]) {
       expect(step.parentElement?.querySelectorAll("button")).toHaveLength(1);
-      expect(step.getAttribute("aria-description")).toContain("Original test data missing");
-      expect(step.querySelector(".wb-step-number + .wb-missing svg")).toBeTruthy();
+      expect(step.querySelectorAll(".wb-step-review")).toHaveLength(1);
+      expect(bell(step)?.querySelector("svg")?.innerHTML).toBe(review.querySelector("svg")?.innerHTML);
     }
-    const pending=screen.getByRole("button",{name:"3"});
+    for (const step of [pass,fail]) {
+      expect(step.hasAttribute("data-conflict")).toBe(false);
+      expect(step.getAttribute("aria-description")).toContain("Original test data missing");
+      expect(bell(step)?.title).toBe("Original test data missing");
+    }
+    expect(check.hasAttribute("data-conflict")).toBe(true);
+    expect(bell(check)?.title).toBe(conflict);
     expect(pending.getAttribute("data-report")).toBe("pending");
     expect(pending.textContent).toContain("?");
-    expect(pending.hasAttribute("data-conflict")).toBe(false);
-    expect(screen.getByRole("button",{name:"4"}).getAttribute("data-report")).toBe("not_tested");
+    expect(token("4").getAttribute("data-report")).toBe("not_tested");
+    for (const step of [pending,token("4"),token("6")]) expect(bell(step)).toBeNull();
     expect(screen.getByText("0 verified")).toBeTruthy();
+
     const user=userEvent.setup();
-    await user.hover(pass.querySelector(".wb-missing svg")!);
+    await user.hover(bell(pass)!);
     expect(screen.queryByRole("tooltip")).toBeNull();
     await user.hover(pass.querySelector(".wb-step-number")!);
     expect((await screen.findByRole("tooltip")).textContent).toBe("20 mΩ");
     fireEvent.click(pass);
     expect(launch).toHaveBeenCalledTimes(1);
-    expect(launch).toHaveBeenCalledWith(expect.objectContaining({token:"1",panel:"sources"}));
-    fireEvent.click(fail.querySelector(".wb-missing path")!);
+    expect(launch).toHaveBeenLastCalledWith(expect.objectContaining({token:"1",panel:"sources"}));
+    fireEvent.click(bell(fail)!.querySelector("svg")!);
     expect(launch).toHaveBeenCalledTimes(2);
-    expect(launch).toHaveBeenLastCalledWith(expect.objectContaining({token:"2",panel:"sources"}));
+    expect(launch).toHaveBeenLastCalledWith(expect.objectContaining({token:"2",panel:"sources",basis:true}));
+    fireEvent.click(check);
+    expect(launch).toHaveBeenLastCalledWith(expect.objectContaining({token:"5",panel:"details",basis:true}));
     fireEvent.click(pending);
     expect(launch).toHaveBeenLastCalledWith({projectId:"P1",matrix:"cm-1",group:"ga",row:"r1",token:"3"});
-    fireEvent.click(filter);
-    expect(screen.queryByRole("button",{name:"3"})).toBeNull();
-    expect(screen.getByRole("button",{name:"2"})).toBeTruthy();
-    fireEvent.click(filter);
-    expect(screen.getByRole("button",{name:"3"})).toBeTruthy();
+
+    fireEvent.click(review);
+    expect(filter).toHaveProperty("value","attention");
+    for (const n of ["1","2","5"]) expect(token(n)).toBeTruthy();
+    for (const n of ["3","4","6"]) expect(screen.queryByRole("button",{name:n})).toBeNull();
+    fireEvent.change(filter,{target:{value:"missing"}});
+    for (const n of ["1","2"]) expect(token(n)).toBeTruthy();
+    expect(screen.queryByRole("button",{name:"5"})).toBeNull();
+    fireEvent.change(filter,{target:{value:"all"}});
+    expect(token("3")).toBeTruthy();
     expect(apiMocks.getReportCoverage).not.toHaveBeenCalled();
   });
 
