@@ -104,6 +104,20 @@ class ReportAuthoringRepository:
         value = self._session.scalar(query.order_by(model.revision.desc()).limit(1))
         return json.loads(value) if value else None
 
+    def worksheet_content_at(self, project_id, checksum, revision):
+        """Read an internal worksheet snapshot without loading the retained Word."""
+        model = ReportAuthoringRevisionModel
+        content = func.json_extract(model.payload_json, '$.live.content')
+        source = func.json_extract(model.payload_json, '$.live.document_content.source_id')
+        saved_source = func.json_extract(model.payload_json, '$.live.content.source_id')
+        value = self._session.scalar(select(content).where(
+            model.project_id == project_id,
+            model.revision <= revision,
+            func.json_extract(model.payload_json, '$.live.document_content.source_sha256') == checksum,
+            source == saved_source,
+        ).order_by(model.revision.desc()).limit(1))
+        return json.loads(value) if value else {}
+
     def save_with_file(self, state, expected_revision, write):
         """Reserve the next revision before touching Word. Disk wins after a commit interruption."""
         try:

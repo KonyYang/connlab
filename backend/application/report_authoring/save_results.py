@@ -160,7 +160,9 @@ def _verify_legacy_rows(comparison, originals, projected, linked):
                     (not any(entry[2]) or checked.get('body_written') and _cells(checked) == entry[2])):
                 continue
         if checked.get('word_state') not in ('ready', 'written') or not checked.get('decision'):
-            raise Conflict(prefix + 'Compare the original observation with Chapter 6.')
+            reason = checked['word_reason'] if checked.get('confirmation_basis_missing') else (
+                'Compare the original observation with Chapter 6.')
+            raise Conflict(prefix + reason)
 
 
 def select_rows(service, inputs, data, info, *, current_rows=None):
@@ -246,7 +248,8 @@ def select_rows(service, inputs, data, info, *, current_rows=None):
             ready.pop(key, None)
             # Use the same verified comparison as the worksheet. A changed
             # scope can invalidate the confirmation even before the user edits.
-            reason = row.get('body_basis_review') and row.get('word_reason')
+            basis_review = row.get('body_basis_review') or row.get('confirmation_basis_missing')
+            reason = basis_review and row.get('word_reason')
             info['excluded'].append(_notice(item, 'stale', reason or row['quick_issue']))
             continue
         measure = measurements.get(key)

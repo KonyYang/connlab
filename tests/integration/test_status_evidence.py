@@ -111,6 +111,109 @@ def test_current_step_progress_uses_its_own_cells_after_external_word_edit(lab, 
     assert path.read_bytes() == original_bytes
 
 
+def _legacy_basis_report(lab):
+    client = lab['client']
+    path = original(lab)
+    group = ok(client.get(PLAN))['groups'][0]
+    step = group['rows'][0]
+    document = Document(path)
+    results = next(p for p in document.paragraphs if p.text == '6. TEST RESULTS')
+    results.insert_paragraph_before('1. PURPOSE')
+    results.insert_paragraph_before('Verify the samples.')
+    for heading, rows in (
+        ('4. TEST SEQUENCE', (('Test Item', 'Group ' + group['label']), (step['test'], step['token']),
+                               ('Sample quantity', str(step['samples'])))),
+        ('5. TEST METHODS AND REQUIREMENTS', (('Test Item', 'Test Method', 'Condition', 'Requirement'),
+                                              tuple(step[k] for k in ('test', 'method', 'condition', 'requirement')))),
+    ):
+        results.insert_paragraph_before(heading)
+        table = document.add_table(rows=len(rows), cols=len(rows[0]))
+        for row, values in zip(table.rows, rows, strict=True):
+            for cell, value in zip(row.cells, values, strict=True):
+                cell.text = value
+        results._p.addprevious(table._tbl)
+    document.save(path)
+    sync(client)
+    lab['template'].write_bytes(path.read_bytes())
+    return path
+
+
+@pytest.mark.parametrize('registered', [False, True])
+def test_migrated_worksheet_missing_confirmation_basis_uses_no_retained_word(lab, monkeypatch, registered):
+    from backend.infrastructure.files.report_authoring_assets import ReportAuthoringAssets
+    from tests.integration.test_internal_authoring import action, adopt as migrate
+    from tests.integration.test_worksheet_tested import TESTED, command as done_command
+
+    client = lab['client']
+    path = _legacy_basis_report(lab)
+    earlier = ok(client.get(WORD))['basis']
+    basis = earlier if registered else '9' * 64
+    seed_signed(lab, confirm(basis=basis, result='No damage', observation='No damage'))
+    document = Document(path)
+    document.add_paragraph('Updated before migration')
+    document.save(path)
+    sync(client)
+    lab['template'].write_bytes(path.read_bytes())
+    migrated = migrate(lab)
+    assert migrated['live']['structured_content']
+    assert any(item['artifact']['sha256'] == earlier for item in _stored(lab).outputs)
+
+    read = ReportAuthoringAssets.read
+
+    def read_current(assets, project, source):
+        assert source.sha256 != earlier, 'Historical worksheet verification opened the retained Word'
+        return read(assets, project, source)
+
+    monkeypatch.setattr(ReportAuthoringAssets, 'read', read_current)
+    reason = '旧确认记录的基准版本无法核验'
+    step = evidence(lab)[key()]
+    assert not step['word_state'] and not step.get('result_conflict')
+    assert step['review_required'] and reason in step['reasons']
+    assert not step['verified_pass'] and not step['decision']
+    checked = ok(client.get(PLAN + '/check', params={'matrix_id': 'cmv-1'}))
+    draft = next(row for row in checked['drafts']['rows'] if step_key(row) == key())
+    assert draft['word_reason'] == reason
+    assert draft['historical_decision']['outcome'] == 'pass'
+    report = action(client, 'inspect-output', migrated, current_content=True)
+    assert report.status_code == 409 and reason in report.text
+
+    progress = ok(client.get(TESTED, params={'matrix_id': 'cmv-1'}))
+    saved = ok(client.post(TESTED, json=done_command(progress['revision'], token='1', current_execution=True)))
+    current = saved['adopted'][0]
+    assert current['current_execution'] and current['decision'] is None
+    assert current['historical_decision']['outcome'] == 'pass'
+    step = evidence(lab)[key()]
+    assert step['effective_tested'] and step['outcome'] == 'pass' and not step['review_required']
+    ok(action(client, 'inspect-output', migrated, current_content=True))
+
+
+def test_migrated_worksheet_can_verify_an_earlier_internal_snapshot(lab, monkeypatch):
+    from backend.infrastructure.files.report_authoring_assets import ReportAuthoringAssets
+    from tests.integration.test_internal_authoring import adopt as migrate
+    from tests.integration.test_live_report import edit as chapter_edit
+
+    client = lab['client']
+    _legacy_basis_report(lab)
+    migrated = migrate(lab)
+    earlier = _stored(lab).live['document_content']['source_sha256']
+    ok(chapter_edit(client, migrated, 'Updated after migration'))
+    assert _stored(lab).live['document_content']['source_sha256'] != earlier
+    seed_checked(lab, confirm(basis=earlier, result='No damage', observation='No damage'))
+
+    read = ReportAuthoringAssets.read
+
+    def read_current(assets, project, source):
+        assert source.sha256 != earlier, 'A saved worksheet snapshot should be sufficient'
+        return read(assets, project, source)
+
+    monkeypatch.setattr(ReportAuthoringAssets, 'read', read_current)
+    checked = ok(client.get(PLAN + '/check', params={'matrix_id': 'cmv-1'}))
+    draft = next(row for row in checked['drafts']['rows'] if step_key(row) == key())
+    assert draft['word_state'] == 'ready'
+    assert draft['historical_decision']['outcome'] == 'pass'
+    assert not evidence(lab)[key()]['review_required']
+
+
 def test_explicit_draft_fail_is_not_a_signature_or_a_word_receipt(lab):
     client = lab['client']
     ok(client.post(DRAFTS, json=edit(result='Broken lock', comment='Fail.')))
