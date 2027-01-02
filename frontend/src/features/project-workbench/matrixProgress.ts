@@ -277,7 +277,7 @@ export function matchesProgress(step: StepProgress, view: MatrixView) {
     case "not_tested": return isNotStarted(step);
     case "execution_unknown": return step.execution === "unknown";
     case "attention":
-      if (isNotStarted(step)) return false;
+      if (isNotStarted(step) || facts?.outcome === "ongoing") return false;
       return facts
         ? !!(facts.outcome==="review" || stepConflict(step) || facts.review_required || facts.reported_fail || facts.retest_review ||
              group?.management?.review || step.execution==="incomplete" ||

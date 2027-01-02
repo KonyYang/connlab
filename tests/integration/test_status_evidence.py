@@ -74,24 +74,41 @@ def test_unsigned_na_remains_in_scope_and_requests_a_review(lab):
     assert not row['review_required']
 
 
-def test_current_na_text_stays_visible_during_word_conflict_without_excluding_step(lab):
+@pytest.mark.parametrize(('result', 'comment', 'outcome', 'review'), [
+    ('No damage', 'On-going', 'ongoing', False),
+    ('No damage', 'Pass', 'pass', False),
+    ('Damage', 'Pass', 'review', True),
+    ('Scope observation', 'N/A', 'review', True),
+])
+def test_current_step_progress_uses_its_own_cells_after_external_word_edit(lab, result, comment, outcome, review):
+    from tests.integration.test_worksheet_batch import scope
     from tests.integration.test_worksheet_tested import TESTED, command as tested_command
 
     client = lab['client']
+    scope(lab)
     path = original(lab)
     basis = ok(client.get(WORD))['basis']
-    ok(client.post(DRAFTS, json=edit(result='Scope observation', comment='N/A', observation='',
+    ok(client.post(DRAFTS, json=edit(result=result, comment=comment, observation='',
                                      basis=basis, current_execution=True, comment_edited=True)))
     ok(client.post(TESTED, json=tested_command(0, token='1', current_execution=True)))
     doc = Document(path)
     next(table for table in doc.tables if len(table.columns) == 6).rows[1].cells[4].text = 'External edit'
     doc.save(path)
+    original_bytes = path.read_bytes()
 
     row = evidence(lab)[key()]
-    assert row['outcome'] == 'review' and row['word_state'] == 'conflict'
-    assert row['reported_not_applicable'] and row['review_required']
-    assert row['effective_tested'] and row['eligible'] and not row['finished']
+    assert (row['saved_result'], row['saved_comment']) == (result, comment)
+    assert row['outcome'] == outcome and row['review_required'] is review
+    assert row['word_state'] is None and not row['body_basis_review']
+    assert row['effective_tested'] and row['eligible'] and row['finished'] == (outcome == 'pass')
     assert not row['not_applicable'] and row['restriction'] is None
+    if comment == 'N/A':
+        assert row['reported_not_applicable']
+        assert any('N/A' in reason for reason in row['reasons'])
+    if comment == 'On-going':
+        project = ok(client.get('/api/projects/P1/group-completion'))
+        assert project['summary']['review_required'] == project['summary']['pending_review'] == 0
+    assert path.read_bytes() == original_bytes
 
 
 def test_explicit_draft_fail_is_not_a_signature_or_a_word_receipt(lab):

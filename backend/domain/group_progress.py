@@ -127,8 +127,8 @@ def group_progress(steps, *, attested, stale, prior_conflict, reliable):
 
     for field in ('verified_pass', 'verified_fail', 'reported_fail'):
         counts[field] = sum(bool(s[field]) for s in steps)
-    # Details keep the full evidence, including conclusions awaiting a new Done.
-    reviewable = [s for s in steps if not _awaiting_done(s)]
+    # The review queue is for current conclusions, so a running step does not add work.
+    reviewable = [s for s in steps if not _awaiting_done(s) and s.get('outcome') != 'ongoing']
     counts.update(historical=int(historical), na_groups=int(status == 'not_applicable'),
                   review_required=sum(bool(s['review_required']) for s in reviewable),
                   pending_review=sum(s['restriction'] != 'not_applicable' and

@@ -218,7 +218,6 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
           {!!summary.na_groups && <span>{summary.na_groups} N/A {summary.na_groups===1?"group":"groups"}</span>}
           {completion.management_review && <button type="button" className="wb-issue wb-reported" onClick={jump}>
             Review earlier scope in Test Status</button>}
-          {completion.word_unverified && <span className="wb-reported">Check original content in Report</span>}
           {!!summary.verified_fail && <button type="button" className="wb-issue wb-failed"
             onClick={()=>setFilter({search:"",filter:"fail"})}>× {summary.verified_fail} failed</button>}
           {!!summary.reported_fail && <button type="button" className="wb-issue wb-reported"
