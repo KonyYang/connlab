@@ -155,8 +155,11 @@
 .wb-progress :is([data-report="pending"], [data-marker="pending"]) { --step-ink:#946800; }
 .wb-progress :is([data-report="review"], [data-report="conflict"], [data-report="incomplete"],
   [data-marker="review"], [data-marker="conflict"], [data-marker="incomplete"]) { --step-ink:#bd5000; }
-.wb-progress .wb-step button[data-report="not_tested"] { background: transparent; }
-.wb-progress .wb-step button[data-report="pending"] { background: #e9ecef; --step-ink: #485360; }
+.wb-progress .wb-step button[data-report="not_tested"] {
+  background: transparent;
+  border: 0.5px solid #000;
+}
+.wb-progress .wb-step button[data-report="pending"] { background: #f0f0f0; --step-ink: #485360; }
 .wb-progress .wb-step button[data-report="pending"] [data-marker] { --step-ink: inherit; }
 /* Keep the selected step's blue outline distinct from its warning background. */
 .wb-progress .wb-step button[data-conflict] {
