@@ -2123,7 +2123,7 @@
   "tasks": {
     "TASK_WORKBENCH_DONE_RESULT_HINT": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\wb-result-tooltip",
       "branch": "codex/workbench-done-result-hint",
       "resources": [],
@@ -2181,51 +2181,17 @@
         "risk_reasons": [],
         "activation_head": "2062dc8996bee5648713cacb7553b86ad51f613c",
         "started_at": "2027-01-01T08:52:00.853878Z",
-        "updated_at": "2027-01-02T03:05:56.338527Z",
+        "updated_at": "2027-01-02T03:06:31.314437Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
           "stage": "revision",
           "status": "running",
-          "summary": "User feedback DL-2026-12-006 Group 1 Step 2: embed the missing file marker after the step number and open its Chapter 6 details from one button.",
+          "summary": "User requests current Chapter 6 workbench progress, no review workload for On-going, and Word differences deferred to report generation or synchronization.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
-          "subject": "42ea95340e3998db085eb4f03e4c9987d5fc1b8b",
-          "summary": "Show the missing record icon after the number inside one step button and open its Chapter 6 details on activation.",
-          "scope_ok": true,
-          "changed_paths": [
-            "docs/architecture/report_matrix_details.md",
-            "frontend/src/features/project-workbench/MatrixStep.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
-            "frontend/src/features/project-workbench/workbenchMatrix.css"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "265 tests in 5 Vitest suites passed. TypeScript and Vite passed with default settings on retry. Verified an isolated DL-2026-12-006 copy in Chrome at 852 and 1440 px. Step 1/2 number and icon, step 2/7 Enter, F2, filter, focus, hover and plain step 1/5 verified. No changes across 55 project revisions."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Self-reviewed the exact five-file diff, including the delayed progress lookup, one focus target and ordinary click path. git diff --check passed."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "42ea95340e3998db085eb4f03e4c9987d5fc1b8b",
-            "primary_before": "c459ae62b29e8220dbb85f232c038a6075d145c9",
-            "integrated_head": "aff693ac8f4a6a508f2756a349125958c183130f",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
