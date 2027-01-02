@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_WORKBENCH_REVIEW_GUIDANCE",
+    "task_id": "TASK_WORKBENCH_GROUP_INDICATORS",
     "tier": "micro",
-    "subject": "431f82c9e5d19e48c48aabfbe49e92641488a8d7",
-    "summary": "说明待复核测量的处理方式并精简步骤提示",
+    "subject": "40e99bc4ecf458c75d94adb04b08af0833efa510",
+    "summary": "工作台组别状态圆点和非 Pass 步骤提示",
     "disposition": "completed",
-    "decision_ref": "User confirmed close of the Chapter 6 template, Undo, and review guidance task.",
-    "closed_at": "2027-01-02T09:44:45.107066Z"
+    "decision_ref": "User explicitly requested closing all remaining micro tasks. This is the only open micro task and has completed local integration and validation.",
+    "closed_at": "2027-01-02T09:48:43.694345Z"
   },
   "retained_history": [
     {
@@ -2154,80 +2154,18 @@
       "disposition": "completed",
       "decision_ref": "User confirmed local-only closure of the integrated review bell task and requested the group-header micro task.",
       "closed_at": "2027-01-02T06:02:35.909361Z"
+    },
+    {
+      "task_id": "TASK_WORKBENCH_REVIEW_GUIDANCE",
+      "tier": "micro",
+      "subject": "431f82c9e5d19e48c48aabfbe49e92641488a8d7",
+      "summary": "说明待复核测量的处理方式并精简步骤提示",
+      "disposition": "completed",
+      "decision_ref": "User confirmed close of the Chapter 6 template, Undo, and review guidance task.",
+      "closed_at": "2027-01-02T09:44:45.107066Z"
     }
   ],
-  "tasks": {
-    "TASK_WORKBENCH_GROUP_INDICATORS": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\wb-group-indicators",
-      "branch": "codex/workbench-group-indicators",
-      "resources": [],
-      "integrated_head": "5717e44f1e5a7228915c50febf97053344c08607",
-      "task": {
-        "task_id": "TASK_WORKBENCH_GROUP_INDICATORS",
-        "summary": "工作台组别状态圆点和非 Pass 步骤提示",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Improve Workbench matrix group headers with colored dots and the recorded non-Pass step list, preserving progress, qualification and navigation.",
-        "scope_paths": [
-          "frontend/src/features/project-workbench/GroupStatus.tsx",
-          "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
-          "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
-          "frontend/src/features/project-workbench/groupManagement.css",
-          "frontend/src/features/project-workbench/matrixProgress.test.ts",
-          "frontend/src/features/project-workbench/matrixProgress.ts"
-        ],
-        "risk_reasons": [],
-        "activation_head": "7e41bb581983315c6babdc01c70230753ceaf712",
-        "started_at": "2027-01-02T06:02:36.128566Z",
-        "updated_at": "2027-01-02T07:10:50.527133Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_WORKBENCH_GROUP_INDICATORS",
-          "stage": "revision",
-          "status": "running",
-          "summary": "User requests the audit fixes for group status, review bell, legend and counts.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_WORKBENCH_GROUP_INDICATORS",
-          "subject": "40e99bc4ecf458c75d94adb04b08af0833efa510",
-          "summary": "Unify review count, legend and group hover; keep clear failures out of the review queue.",
-          "scope_ok": true,
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "138 targeted workbench tests and Vite production build."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Reviewed the badge, group views, filters and navigation against current recorded and verified outcomes."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "40e99bc4ecf458c75d94adb04b08af0833efa510",
-            "primary_before": "eef5446b4f7588b37eab04ef06cc4a756aabb376",
-            "integrated_head": "5717e44f1e5a7228915c50febf97053344c08607",
-            "recovered": false
-          },
-          "changed_paths": [
-            "frontend/src/features/project-workbench/GroupStatus.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
-            "frontend/src/features/project-workbench/matrixProgress.ts"
-          ]
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
