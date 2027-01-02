@@ -88,7 +88,7 @@ it.each([
   [{outcome:'not_started',state:'not_tested',word_state:'conflict',review_required:true,reported_fail:true,
     retest_review:true},'not_tested',true],
   [{outcome:'pending'},'pending',true],
-  [{outcome:'ongoing'},'tested',true],
+  [{outcome:'ongoing',word_state:'conflict',review_required:true},'tested',true],
   [{outcome:'incomplete'},'tested',true],
   [{outcome:'refer',finished:true},'refer',false],
   [{outcome:'pass',finished:true,verified_pass:true},'pass',false],
@@ -103,7 +103,9 @@ it.each([
   expect(stepMarker(step)).toBe(expected);
   expect(matchesProgress(step,{filter:'remaining',search:''})).toBe(remaining);
   expect(matchesProgress(step,{filter:'pending',search:''})).toBe(facts.outcome==='pending');
-  expect(matchesProgress(step,{filter:'attention',search:''})).toBe(facts.outcome!=='not_started' && !!facts.review_required);
+  expect(matchesProgress(step,{filter:'attention',search:''})).toBe(
+    facts.outcome!=='not_started' && facts.outcome!=='ongoing' && !!facts.review_required,
+  );
 });
 
 it('keeps management review in the attention filter when a failure has its own flag',()=>{

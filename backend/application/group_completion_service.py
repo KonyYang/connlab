@@ -328,6 +328,10 @@ def _current_progress(item):
         item.pop('missing_records', None)
     # A checked manual transcription is the operator's conclusion, never a measurement attestation.
     outcome = step_progress(item, ordinary=ordinary or bool(item.get('missing_records')))
+    if outcome == 'ongoing':
+        item.update(verified_pass=False, reported_fail=False, review_required=False, evidence_review_required=False,
+                    reasons=[], word_state=None, body_basis_review=False)
+        item.pop('result_conflict', None)
     if ordinary and item['effective_tested'] and not item['review_required']:
         if outcome in ('pass', 'acceptable', 'fail') and not item.get('word_unverified'):
             item.update(verified_pass=outcome != 'fail', verified_fail=outcome == 'fail')
@@ -343,7 +347,8 @@ def _evidence(plan, facts, detailed):
     if detailed:
         worksheet, measurements = detailed
         return step_evidence(worksheet, measurements, plan, drafts=facts['drafts'], linked=facts['linked'],
-                             previous_failures=previous, management_events=facts.get("management", []))
+                             previous_failures=previous, management_events=facts.get("management", []),
+                             workspace_progress=True)
     return draft_evidence(plan, facts['drafts'], facts['linked'], has_word=facts['has_word'],
                           internal_editor=facts.get('internal_editor', False),
                           previous_failures=previous, management_events=facts.get("management", [])), False

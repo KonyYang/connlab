@@ -224,7 +224,8 @@ def _observation(result, group, step, draft, linked, comparison, has_word):
     return authored
 
 
-def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False, internal_editor=False, check_file=None):
+def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False, internal_editor=False,
+               check_file=None, workspace_progress=False):
     from .current_results import authored_ordinary_entry, result_conflict, supports_ordinary_entry
     from .result_templates import missing_reading
     by_key = {step_key(d): d for d in drafts}
@@ -278,31 +279,43 @@ def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False, interna
                     row['result_conflict'] = reason
                     _review(row, reason)
                 continue
-            current_entry = (draft and (draft.get('current_execution') or authored_ordinary_entry(step, draft))
-                    and not row['linked']
-                    and not any(draft.get(k) for k in ('decision', 'suggestion_id', 'revocation', 'temperature_basis'))
-                    and supports_ordinary_entry(step)
+            manual = draft and not any(draft.get(k) for k in ('decision', 'suggestion_id', 'revocation', 'temperature_basis'))
+            current_entry = (manual and (draft.get('current_execution') or authored_ordinary_entry(step, draft))
+                    and not row['linked'] and supports_ordinary_entry(step)
                     and _verdict(draft['comment']) != 'not_applicable')
+            workspace_fields = (authored_fields(draft) if workspace_progress and manual and draft.get('current_execution')
+                                and not any(draft.get(k) for k in ('quick_fill', 'measurement_id', 'retest_completion')) else {})
+            workspace_comment = workspace_fields.get('comment') == 'set'
+            ongoing = workspace_comment and draft['comment'].strip().rstrip('.。').casefold() in ONGOING_COMMENTS
+            workspace_entry = ongoing or (workspace_comment and not row['linked'] and not draft.get('historical_version'))
             independent = (draft and draft.get('current_execution') and
                            (internal_editor or comparison and (comparison.state.live or {}).get('internal')))
             unverified_word = has_word and comparison is None and not internal_editor
-            if current_entry and (not has_word or independent or unverified_word and draft.get('current_execution')):
-                # Keep the ordinary workspace separate from signed or imported evidence.
-                fields = authored_fields(draft)
+            if workspace_entry or (current_entry and (not has_word or independent
+                                                       or unverified_word and draft.get('current_execution'))):
+                fields = workspace_fields if workspace_entry else authored_fields(draft)
                 row.update(saved_result=draft['result'] if 'result' in fields else '',
                            saved_comment=draft['comment'] if 'comment' in fields else '',
-                           draft=True, current_result='comment' in fields)
-                if unverified_word:
+                           draft=True, current_result='comment' in fields and supports_ordinary_entry(step))
+                if workspace_entry and comparison:
+                    # Report text is useful for the saved-in-report count. Its comparison cannot replace this draft.
+                    document = _empty(draft, row['linked'])
+                    _word_cells(document, comparison, group, step, key, former)
+                    row['written'] = document['written']
+                if unverified_word and not workspace_entry:
                     row['word_unverified'] = True
                 verdicts = {_verdict(v) for v in _authored_values(draft, fields)}
                 row.update(na_text='not_applicable' in verdicts, reported_fail='fail' in verdicts)
                 if 'accept' in verdicts:
                     _review(row, 'Review Accept. separately with the engineer.')
-                if {'result', 'comment'} <= fields.keys() and (reason := result_conflict(step, draft)):
+                if row['saved_comment'].strip().casefold() == 'pending':
+                    row['pending'] = True
+                reason = result_conflict(step, draft) if {'result', 'comment'} <= fields.keys() else None
+                if workspace_entry and not reason:
+                    reason = manual_record(step, draft, row)
+                if reason:
                     row['result_conflict'] = reason
                     _review(row, reason)
-                elif row['saved_comment'].strip().casefold() == 'pending':
-                    row.update(pending=True)
                 continue
             original = _word_cells(row, comparison, group, step, key, former)
             changed = _observation(row, group, step, draft, linked, comparison, has_word)
@@ -615,8 +628,9 @@ def _retest_review(rows, limits):
         _review(row, retest_evidence.INITIAL if limit['dependent'] else reason)
 
 
-def step_evidence(ws, store, plan, *, drafts=None, linked=None, previous_failures=(), management_events=None):
-    """Workspace reads one project, one confirmed Matrix and the exact current Word."""
+def step_evidence(ws, store, plan, *, drafts=None, linked=None, previous_failures=(), management_events=None,
+                  workspace_progress=False):
+    """Read engineering evidence. Only the Workspace projection prefers current operator cells to Word."""
     project, matrix = plan['project_id'], plan['matrix_id']
     if drafts is None:
         drafts = ws.store.rows(project, matrix)
@@ -624,7 +638,7 @@ def step_evidence(ws, store, plan, *, drafts=None, linked=None, previous_failure
         linked = ws.store.associated_steps(project, matrix)
     state, comparison = _word(ws, ws.authoring.repository.get(project), plan)
     rows = _worksheet(plan, drafts, linked, comparison=comparison, has_word=comparison is not None,
-                      check_file=detail_files(ws, state, store))
+                      check_file=detail_files(ws, state, store), workspace_progress=workspace_progress)
     if management_events is None:
         management_events = ws.store.management_events(project)
     limits = retest_evidence.completed_steps(management_events, matrix)
