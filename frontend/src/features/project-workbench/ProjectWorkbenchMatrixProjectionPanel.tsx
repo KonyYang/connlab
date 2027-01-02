@@ -5,7 +5,7 @@ import {ActionBar, ActionButton, SearchField} from "../../components/common/Acti
 import {UiIcon} from "../../components/common/UiIcon";
 import {CaptureMatrixView, LaunchWorksheet, rememberPosition, restorePosition, returnPosition, revealMatch} from "./worksheetNavigation";
 import {buildMatrixProjectionViewModel, type MatrixProjectionTokenCell} from "./projectWorkbenchMatrixProjectionSelectors";
-import {buildProgress, defaultView, stepMarker, markerLabels, groupLabel as groupStatusLabel, groupProgress,
+import {buildProgress, defaultView, stepMarker, markerLabels, groupLabel as groupStatusLabel, groupProgress, groupStepTooltips,
   executionSummary, reviewCount, filters, matchesProgress, hasCurrentFailure, hasMissingRecords, type Filter, type MatrixView} from "./matrixProgress";
 import {GroupDetails,GroupStatus} from "./GroupStatus";
 import {MatrixStep,StepSymbol} from "./MatrixStep";
@@ -61,6 +61,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
   const completion = loadingGroups ? null : snapshot;
   const progress = useMemo(() => loadingGroups && plan && snapshot ? buildProgress(plan,null) : navigation,
     [loadingGroups,plan,snapshot,navigation]);
+  const groupHints=useMemo(()=>groupStepTooltips(progress?.steps.values() ?? []),[progress]);
   const launch = useContext(LaunchWorksheet);
   const [selected,select] = useState(target);
   const sameVisit=!!target || !!(origin?.matrix && origin.matrix===plan?.confirmedMatrixId);
@@ -258,11 +259,12 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
               const failed=group && hasCurrentFailure(group);
               const description=group && groupStatusLabel(group)+(failed?" · Fail":"");
               const title="Open Test Status for "+(/^group\b/i.test(groupLabel)?groupLabel:"Group "+groupLabel);
+              const hint=groupHints.get(groupKey);
               return <th key={groupKey} scope="col" aria-label={groupLabel}>
                 {group?.group_id && group.status!=="check_matrix" ?
-                  <button type="button" className="wb-group-trigger" aria-haspopup="dialog" title={description+" · "+title}
+                  <button type="button" className="wb-group-trigger" aria-haspopup="dialog" title={hint}
                     data-progress={groupProgress(group)} data-current-fail={failed || undefined}
-                    aria-label={title} aria-description={description}
+                    aria-label={title} aria-description={[description,hint].filter(Boolean).join("\n")}
                     onClick={event=>setDetail({item:group,button:event.currentTarget})}>{groupLabel}</button>:groupLabel}
               </th>;
             })}
