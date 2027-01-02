@@ -2123,7 +2123,7 @@
   "tasks": {
     "TASK_WORKBENCH_DONE_RESULT_HINT": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\wb-result-tooltip",
       "branch": "codex/workbench-done-result-hint",
       "resources": [],
@@ -2181,53 +2181,17 @@
         "risk_reasons": [],
         "activation_head": "2062dc8996bee5648713cacb7553b86ad51f613c",
         "started_at": "2027-01-01T08:52:00.853878Z",
-        "updated_at": "2027-01-02T01:05:41.526028Z",
+        "updated_at": "2027-01-02T01:09:51.262050Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
           "stage": "revision",
           "status": "running",
-          "summary": "User requests the same check mark and size for Pass and Acceptable, with only a dot added for Acceptable.",
+          "summary": "User requests superscript display for the remarks following the numeric part of each Workbench step token.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
-          "subject": "d7cd5cc0aaa6fcc0d1e1a066ae49264cf5fc403c",
-          "summary": "Render the same check glyph for Pass and Acceptable. Distinguish Acceptable with a small dot in its existing color and preserve the button dimensions.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/project-workbench/MatrixStep.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
-            "frontend/src/features/project-workbench/workbenchMatrix.css"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "53 Workbench projection tests passed, including Pass and Acceptable glyph and status checks."
-            },
-            {
-              "status": "passed",
-              "summary": "TypeScript and Vite build passed with the existing chunk-size warning."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Self-reviewed the scoped glyph, styling and regression changes. git diff --check passed."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "d7cd5cc0aaa6fcc0d1e1a066ae49264cf5fc403c",
-            "primary_before": "5d6322deacd992401943c82189826a20274a07e5",
-            "integrated_head": "17ed03880262d78a6a8cf4cd2a48765ce8793f74",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
