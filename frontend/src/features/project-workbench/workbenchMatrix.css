@@ -138,6 +138,9 @@
 .wb-progress .wb-step-number > sup { font-size: 0.72em; line-height: 0; }
 .wb-progress .wb-step-review { display: inline-flex; flex: none; color: var(--cl-warning); }
 .wb-progress .wb-step-review svg { width: 13px; height: 13px; }
+.wb-progress .wb-step-core:has(> .wb-step-review) > :is([data-marker="review"], [data-marker="conflict"]) {
+  display: none;
+}
 .wb-progress .wb-step [data-marker], .wb-key [data-marker] > span {
   font-family: "Segoe UI Symbol", "Segoe UI", sans-serif;
   font-weight: 700;

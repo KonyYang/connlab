@@ -14,7 +14,7 @@ def record_label(step):
     return ' / '.join(_LABELS[k] for k in step.get('metrics', ()) if k in _LABELS)
 
 
-def manual_record(step, draft, row):
+def manual_record(step, draft, row, *, explain_unverified=False):
     """Only a complete attributable pair with a checked format can supply a provisional outcome."""
     from .current_results import result_conflict
     from .worksheet_drafts import authored_fields
@@ -40,6 +40,15 @@ def manual_record(step, draft, row):
     if issue:
         return issue
     if measured not in ('Pass', 'Fail'):
+        if explain_unverified:
+            if 'dwv' in step.get('metrics', ()):
+                reading = ('In Results, enter the leakage current with its unit and record whether '
+                           'arc-over or insulation breakdown occurred.')
+                if 'ir' in step['metrics']:
+                    reading += ' Include the insulation resistance and its unit.'
+            else:
+                reading = f'Enter the complete {label} readings with units in Results.'
+            row['unverified_reading_hint'] = f'{reading} Or select Import measurement data.'
         return
     row.update(saved_result=value, saved_comment=draft['comment'], missing_records=[dict(label=label)])
 

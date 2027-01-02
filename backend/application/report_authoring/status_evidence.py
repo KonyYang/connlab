@@ -317,7 +317,7 @@ def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False, interna
                     row['pending'] = True
                 reason = result_conflict(step, draft) if {'result', 'comment'} <= fields.keys() else None
                 if workspace_entry and not reason:
-                    reason = manual_record(step, draft, row)
+                    reason = manual_record(step, draft, row, explain_unverified=True)
                 if reason:
                     row['result_conflict'] = reason
                     _review(row, reason)

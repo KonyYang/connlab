@@ -264,3 +264,42 @@ def test_unlinked_professional_reading_does_not_become_a_verified_pass(editor):
     ok(client.post(DRAFTS, json=edit(**step, current_execution=True, result="20", comment="Pass")))
     summary = ok(client.get("/api/projects/P1/group-completion"))["summary"]
     assert summary["tested"] == 1 and summary["verified_pass"] == 0
+
+
+def test_dwv_review_explains_what_to_record_after_done(editor):
+    client, factory = editor
+    publish(client, lambda data: data["rows"][2].update(
+        test_item="Dielectric Withstanding Voltage (Humidity conditioning 6800V AC)",
+        method="GS-12-5612 6.8",
+        condition="6800VAC, 60 seconds",
+        requirement="No evidence of arc-over, insulation breakdown, or leakage current >10mA",
+    ))
+    step = target(snapshot(factory), 3)
+
+    def status():
+        group, = ok(client.get("/api/projects/P1/group-completion"))["groups"]
+        return next(row for row in group["steps"] if row["step_token"] == "3")
+
+    draft = ok(client.post(DRAFTS, json=edit(
+        **step, current_execution=True, result="1", comment="Pass", comment_edited=True,
+    )))
+    untested = status()
+    assert untested["outcome"] == "not_started" and not untested["reasons"]
+    mark(client, 0, step)
+    unresolved = status()
+    assert unresolved["outcome"] == "review" and not unresolved["verified_pass"]
+    assert unresolved["saved_result"] == "1" and unresolved["saved_comment"] == "Pass"
+    assert not unresolved.get("result_conflict") and not unresolved.get("missing_records")
+    reason, = unresolved["reasons"]
+    assert "leakage current with its unit" in reason
+    assert "arc-over or insulation breakdown" in reason
+    assert "Import measurement data" in reason
+
+    ok(client.post(DRAFTS, json=edit(
+        draft["version"], **step, current_execution=True, comment="Pass",
+        result="No arc-over or insulation breakdown, leakage current = 250 nA",
+    )))
+    complete = status()
+    assert complete["outcome"] == "pass" and not complete["verified_pass"]
+    assert complete["missing_records"] == [{"label": "Dielectric withstand voltage"}]
+    assert not complete["reasons"]

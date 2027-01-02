@@ -328,6 +328,9 @@ def _current_progress(item):
         item.pop('missing_records', None)
     # A checked manual transcription is the operator's conclusion, never a measurement attestation.
     outcome = step_progress(item, ordinary=ordinary or bool(item.get('missing_records')))
+    reading_hint = item.pop('unverified_reading_hint', '')
+    if outcome == 'review' and reading_hint and not item['reasons']:
+        item['reasons'].append(reading_hint)
     if outcome == 'ongoing':
         item.update(verified_pass=False, reported_fail=False, review_required=False, evidence_review_required=False,
                     reasons=[], word_state=None, body_basis_review=False)
