@@ -136,6 +136,8 @@
 .wb-progress .wb-step .wb-step-core { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
 .wb-progress .wb-step .wb-step-number { font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .wb-progress .wb-step-number > sup { font-size: 0.72em; line-height: 0; }
+.wb-progress .wb-missing { display: inline-flex; flex: none; color: #5545ba; }
+.wb-progress .wb-missing svg { width: 14px; height: 14px; }
 .wb-progress .wb-step-review { display: inline-flex; flex: none; color: var(--cl-warning); }
 .wb-progress .wb-step-review svg { width: 13px; height: 13px; }
 .wb-progress .wb-step [data-marker], .wb-key [data-marker] > span {
@@ -216,16 +218,14 @@
   padding: 6px 9px;
   white-space: pre-wrap;
 }
-.wb-progress .wb-missing, .wb-progress .wb-records {
+.wb-progress .wb-records {
   color: #5545ba;
-  border: 1px solid transparent;
+  border: 1px solid #d5cff8;
   border-radius: var(--cl-radius);
-  background: transparent;
+  padding-inline: 7px;
+  background: #f2f0ff;
 }
-.wb-progress .wb-missing { display: inline-grid; place-items: center; width: 24px; padding: 2px; margin-left: 2px; }
-.wb-progress .wb-missing svg { height: 17px; width: 17px; }
-.wb-progress .wb-records { padding-inline: 7px; background: #f2f0ff; border-color: #d5cff8; }
-.wb-progress :is(.wb-missing,.wb-records):is(:hover,:focus-visible,[aria-pressed=true]) {
+.wb-progress .wb-records:is(:hover,:focus-visible,[aria-pressed=true]) {
   background: #e8e4ff; border-color: currentColor;
 }
 @media (max-width: 980px) {
