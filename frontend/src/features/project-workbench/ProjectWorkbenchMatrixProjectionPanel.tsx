@@ -5,7 +5,7 @@ import {ActionBar, ActionButton, SearchField} from "../../components/common/Acti
 import {UiIcon} from "../../components/common/UiIcon";
 import {CaptureMatrixView, LaunchWorksheet, rememberPosition, restorePosition, returnPosition, revealMatch} from "./worksheetNavigation";
 import {buildMatrixProjectionViewModel, type MatrixProjectionTokenCell} from "./projectWorkbenchMatrixProjectionSelectors";
-import {buildProgress, defaultView, stepMarker, markerLabels, groupLabel as groupStatusLabel, groupProgress, groupStepTooltips,
+import {buildProgress, defaultView, displayStepMarker, markerLabels, groupLabel as groupStatusLabel, groupProgress, groupStepTooltips,
   executionSummary, reviewCount, filters, matchesProgress, hasCurrentFailure, hasMissingRecords, type Filter, type MatrixView} from "./matrixProgress";
 import {GroupDetails,GroupStatus} from "./GroupStatus";
 import {MatrixStep,StepSymbol} from "./MatrixStep";
@@ -171,11 +171,12 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
   };
   const steps = Array.from(progress?.steps.values() ?? []);
   const loadingStatus = loadingGroups && !completionError;
-  const markers = new Set(steps.map(step=>stepMarker(step,loadingStatus)));
+  const markers = new Set(steps.map(step=>displayStepMarker(step,loadingStatus)));
   const summary=completion?.summary;
   const hasMissing=steps.some(hasMissingRecords);
   // The Pending and Needs review totals include every group, regardless of the current filter.
-  const unverifiedPass=steps.some(step=>step.facts?.outcome==="pass" && !step.facts.verified_pass);
+  const unverifiedPass=steps.some(step=>!step.facts?.verified_pass &&
+    ["pass","acceptable"].includes(displayStepMarker(step,loadingStatus)));
   const pending=steps.filter(step=>matchesProgress(step,{search:"",filter:"pending"})).length;
   const filterLabels=summary?.finished==null ? filters : {...filters,tested:"Done",not_tested:"Not started"};
   const written = steps.filter(step => step.written).length;
@@ -235,7 +236,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
           {completion && !completion.word_unverified && <span>{written} saved in report</span>}
           {summary && <span>{[summary.unknown && summary.unknown+" unknown",summary.not_applicable && summary.not_applicable+" N/A",
             summary.incomplete && summary.incomplete+" incomplete",summary.conflict && countLabel(summary.conflict,"conflict"),
-            summary.finished==null && summary.verified_pass && summary.verified_pass+" passed",reviewCount(summary)
+            summary.finished==null && summary.verified_pass && summary.verified_pass+" passed",reviewCount(summary,attention)
           ].filter(Boolean).join(" · ")}</span>}
         </details>
         <div className="wb-step-filters">
@@ -313,9 +314,10 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
       <div className="wb-key">
         {markers.size>0 && <details>
           <summary>Step status</summary>
-          <div>{Array.from(markers,mark=><span key={mark} data-marker={mark}>
-            <StepSymbol marker={mark}/> {markerLabels[mark][1]}
-          </span>)}</div>
+          <div>{Array.from(markers,mark=>mark==="review" || mark==="conflict" && attention>0 ? null :
+            <span key={mark} data-marker={mark}><StepSymbol marker={mark}/> {markerLabels[mark][1]}</span>)}
+            {attention>0 && <span className="wb-step-review"><UiIcon name="bell"/> Review required</span>}
+          </div>
         </details>}
         <span>F2 · Details in Chapter 6</span>
       </div>

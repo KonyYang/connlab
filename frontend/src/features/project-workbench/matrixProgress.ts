@@ -98,6 +98,22 @@ export function stepMarker(step:StepProgress, loading=false):StepMarker {
   return wording;
 }
 
+export function recordedReviewMarker(step:StepProgress, status:StepMarker, needsReview:boolean):StepMarker|undefined {
+  const {facts,execution}=step;
+  if (status!=="review" || !needsReview || execution!=="tested" || !facts?.effective_tested ||
+      facts.verified_fail || facts.retest_id || facts.retest_review) return;
+  const comment=facts.saved_comment?.trim().replace(/[.。]+$/, "").toLowerCase();
+  if (comment==="fail" || comment==="failed") return "fail";
+  if (facts.reported_fail) return;
+  if (comment==="pass" || comment==="acceptable") return comment;
+  if (comment==="refer" || comment==="ref") return "refer";
+}
+
+export function displayStepMarker(step:StepProgress, loading=false):StepMarker {
+  const status=stepMarker(step,loading);
+  return recordedReviewMarker(step,status,!loading && needsStepReview(step)) ?? status;
+}
+
 function commentSymbol(comment?:string):StepMarker|undefined {
   switch(comment) {
     case "pass": case "on-going": return undefined;
@@ -181,9 +197,9 @@ export function groupProgress(group:TestGroup) {
 // The summary retains signed failures for traceability during a retest.
 // Only an active, confirmed failure should override the group number's color.
 export function hasCurrentFailure(group:TestGroup) {
-  return group.steps.some(step=>step.verified_fail && step.state==="tested" && step.effective_tested!==false &&
-    !step.restriction && !step.retest_id && !step.retest_review && step.finished!==false &&
-    (step.outcome==null || step.outcome==="fail"));
+  return group.steps.some(step=>step.verified_fail && !step.restriction && !step.retest_id && !step.retest_review &&
+    (!!step.detail_summary?.failed || step.state==="tested" && step.effective_tested!==false &&
+      step.finished!==false && (step.outcome==null || step.outcome==="fail")));
 }
 
 export function groupStepTooltips(steps:Iterable<StepProgress>) {
@@ -195,23 +211,24 @@ export function groupStepTooltips(steps:Iterable<StepProgress>) {
       facts.written || facts.decision || facts.reported_fail || facts.detail_summary?.finished ||
       (!facts.suggestion && (facts.saved_result?.trim() || facts.saved_comment?.trim()));
     if (!recorded) continue;
-    const marker=stepMarker(step);
-    if (marker==="pass" || marker==="not_tested" || marker==="unknown") continue;
+    const marker=displayStepMarker(step);
+    const review=needsStepReview(step);
+    if ((marker==="pass" && !review) || marker==="not_tested" || marker==="unknown") continue;
     const reported=facts.reported_fail && !facts.verified_fail && facts.outcome!=="fail";
-    const status=reported ? "Fail reported" : facts.outcome ? stepCaption(step) : markerLabels[marker][1];
+    const status=facts.verified_fail ? "Fail" : reported ? "Fail reported" : marker!==stepMarker(step) ?
+      markerLabels[marker][1] : facts.outcome ? stepCaption(step) : markerLabels[marker][1];
     let group=groups.get(cell.groupKey);
     if (!group) {
       group={failures:[],others:[]};
       groups.set(cell.groupKey,group);
     }
-    const lines=status==="Fail" ? group.failures : group.others;
-    lines.push(`Step ${cell.rawToken} · ${cell.testItem} · ${status}`);
+    const lines=status==="Fail" || status==="Fail reported" ? group.failures : group.others;
+    lines.push(`Step ${cell.rawToken} · ${cell.testItem} · ${status}${review && status!=="Review required"?" · Review required":""}`);
   }
   return new Map(Array.from(groups,([key,{failures,others}])=>[key,[...failures,...others].join("\n")]));
 }
 
-export function reviewCount(summary:TestSummary) {
-  const count=summary.finished==null ? summary.pending_review : summary.review_required;
+export function reviewCount(summary:TestSummary, count=summary.finished==null ? summary.pending_review : summary.review_required) {
   return count && count+" pending review";
 }
 
@@ -293,6 +310,18 @@ export function hasMissingRecords(step: StepProgress) {
     !stepConflict(step) && !facts.retest_id && !facts.retest_review;
 }
 
+export function needsStepReview(step:StepProgress) {
+  if (isNotStarted(step) || step.facts?.outcome==="ongoing") return false;
+  if (hasMissingRecords(step)) return true;
+  const {facts,group,report}=step;
+  return facts
+    ? !!(facts.outcome==="review" || stepConflict(step) || facts.review_required ||
+         facts.reported_fail && !facts.verified_fail || facts.retest_review ||
+         group?.management?.review || step.execution==="incomplete" ||
+         group?.status==="check_completion" || group?.status==="review_required" || group?.status==="check_matrix")
+    : !!step.executionConflict || !!group?.needs_review || ["pending","review","word_review"].includes(report);
+}
+
 export function matchesProgress(step: StepProgress, view: MatrixView) {
   if (!step.words.includes(view.search.trim().toLowerCase())) return false;
   const {report,group,facts} = step;
@@ -306,16 +335,9 @@ export function matchesProgress(step: StepProgress, view: MatrixView) {
     case "tested": return step.execution === "tested";
     case "not_tested": return isNotStarted(step);
     case "execution_unknown": return step.execution === "unknown";
-    case "attention":
-      if (isNotStarted(step) || facts?.outcome === "ongoing") return false;
-      if (hasMissingRecords(step)) return true;
-      return facts
-        ? !!(facts.outcome==="review" || stepConflict(step) || facts.review_required || facts.reported_fail || facts.retest_review ||
-             group?.management?.review || step.execution==="incomplete" ||
-             group?.status==="check_completion" || group?.status==="review_required" || group?.status==="check_matrix")
-        : !!step.executionConflict || !!group?.needs_review || ["pending","review","word_review"].includes(report);
+    case "attention": return needsStepReview(step);
     case "fail": return !!facts?.verified_fail || facts?.outcome==="fail";
-    case "reported": return !!step.facts?.reported_fail;
+    case "reported": return !!(facts?.reported_fail && !facts.verified_fail);
     case "written": return step.written;
     case "pending": return facts?.outcome ? facts.outcome==="pending" : !!facts?.pending;
     case "linked": return !!facts?.linked;
