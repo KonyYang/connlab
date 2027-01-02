@@ -79,6 +79,8 @@ export function stepMarker(step:StepProgress, loading=false):StepMarker {
   const {facts,execution}=step;
   if(!facts) return loading?"loading":"unavailable";
   if(facts.outcome) {
+    if (facts.outcome==="review" && facts.reported_not_applicable && facts.effective_tested &&
+        !facts.restriction && !facts.verified_fail && !facts.reported_fail) return "not_applicable";
     const primary=outcomeMarkers[facts.outcome];
     if ((primary==="pass" || primary==="acceptable") && stepConflict(step)) return "review";
     return facts.retest_id && (primary==="pass" || primary==="acceptable") ? "tested" : primary;
@@ -112,7 +114,11 @@ function commentSymbol(comment?:string):StepMarker|undefined {
 export function stepCaption(step:StepProgress) {
   const {facts,execution}=step;
   if (!facts) return "Unable to verify";
-  if (facts.outcome) return facts.outcome==="incomplete" ? "Incomplete" : markerLabels[stepMarker(step)][1];
+  if (facts.outcome) {
+    if (facts.outcome==="incomplete") return "Incomplete";
+    const marker=stepMarker(step);
+    return facts.outcome==="review" && marker==="not_applicable" ? "N/A entered" : markerLabels[marker][1];
+  }
   const markers=stepMarkers(step);
   const state=execution==="unknown"?"Not recorded":executionLabels[execution];
   const review=execution==="conflict"?"Conflict":facts.body_basis_review?"Check basis":

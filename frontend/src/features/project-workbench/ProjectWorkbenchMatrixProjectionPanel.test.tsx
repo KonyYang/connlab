@@ -433,7 +433,9 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(first.textContent).toBe("✓1");
     expect(pass.textContent).toBe("✓4");
     expect(first.getAttribute("aria-description")).not.toMatch(/To confirm|To decide/);
-    expect(screen.getByRole("button",{name:"2"}).textContent).toBe("◐2");
+    const ongoing=screen.getByRole("button",{name:"2"});
+    expect(ongoing.textContent).toBe("◐2");
+    expect(ongoing.querySelector(".wb-step-review")).toBeNull();
     expect(screen.getByRole("button",{name:"3(a)"}).textContent).toBe("●3(a)");
     fireEvent.change(screen.getByRole("combobox"),{target:{value:"remaining"}});
     expect(screen.getByRole("button",{name:"2"})).toBeTruthy();
@@ -519,7 +521,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
 
   it("shows only the saved result of a Done step and keeps the conflict in F2 details",async()=>{
     const user=userEvent.setup();
-    progressPreview("cm-1",["1","2"]);
+    progressPreview("cm-1",["1","2","6(1)"]);
     const base={group_id:"ga",row_id:"r1",finished:false,reasons:[]};
     const reason="Result and Comment conflict.";
     const steps=[
@@ -527,15 +529,17 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
         saved_result:"Damage",saved_comment:"Pass",review_required:true},
       {...base,state:"not_tested",step_token:"2",outcome:"not_started",pending:true,saved_comment:"Pending",
         word_state:"conflict",review_required:true,reasons:[reason]},
+      {...base,state:"tested",step_token:"6(1)",outcome:"review",effective_tested:true,
+        reported_not_applicable:true,word_state:"conflict",review_required:true,reasons:[reason]},
     ];
-    const summary={...counts,total:2,applicable:2,tested:1,finished:0,unknown:0,review_required:1};
+    const summary={...counts,total:3,applicable:3,tested:2,finished:0,unknown:0,review_required:2};
     apiMocks.getGroupCompletion.mockResolvedValue(snapshot({summary,groups:[{...initial,summary,status:"in_progress",steps}]}));
     apiMocks.getReportCoverage.mockResolvedValue({matrix_id:"cm-1",pending_mappings:[],rows:[
       {group_id:"ga",row_id:"r1",step_token:"1",status:"missing",reasons:[],result_ids:[]},
       {group_id:"ga",row_id:"r1",step_token:"2",status:"missing",reasons:[],result_ids:[]},
     ]});
     render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
-    await screen.findByText("0/2 completed");
+    await screen.findByText("0/3 completed");
     const conflict=screen.getByRole("button",{name:"1"});
     expect(conflict.textContent).toBe("!1");
     expect(conflict.classList.contains("is-selected")).toBe(false);
@@ -545,7 +549,17 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(unconfirmed.textContent).toBe("2");
     expect(unconfirmed.getAttribute("data-report")).toBe("not_tested");
     expect(unconfirmed.hasAttribute("data-conflict")).toBe(false);
-    const review=screen.getByRole("button",{name:"1 step to review"});
+    const reportedNA=screen.getByRole("button",{name:"6(1)"});
+    expect(reportedNA.textContent).toBe("/6(1)");
+    expect(reportedNA.getAttribute("data-report")).toBe("not_applicable");
+    expect(reportedNA.hasAttribute("data-conflict")).toBe(false);
+    expect(reportedNA.getAttribute("aria-description")).toContain("N/A entered");
+    expect(reportedNA.querySelector(".wb-step-number + .wb-step-review svg")).toBeTruthy();
+    const review=screen.getByRole("button",{name:"2 steps to review"});
+    const bell=conflict.querySelector(".wb-step-number + .wb-step-review svg");
+    expect(bell).toBeTruthy();
+    expect(bell?.innerHTML).toBe(review.querySelector("svg")?.innerHTML);
+    expect(unconfirmed.querySelector(".wb-step-review")).toBeNull();
     expect(screen.queryByText("Group 1 · Step 1 · "+reason)).toBeNull();
     expect(screen.queryByText(reason)).toBeNull();
     await user.hover(conflict);
@@ -557,7 +571,8 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(fireEvent.contextMenu(unconfirmed)).toBe(true);
     expect(apiMocks.getReportCoverage).not.toHaveBeenCalled();
     fireEvent.click(review);
-    expect(screen.getByRole("button",{name:"1"})).toBeTruthy();
+    expect(screen.getByRole("button",{name:"1"}).querySelector(".wb-step-review")).toBeTruthy();
+    expect(screen.getByRole("button",{name:"6(1)"}).querySelector(".wb-step-review")).toBeTruthy();
     expect(screen.queryByRole("button",{name:"2"})).toBeNull();
     fireEvent.change(screen.getByRole("combobox"),{target:{value:"pending"}});
     expect(screen.queryByRole("button",{name:"2"})).toBeNull();

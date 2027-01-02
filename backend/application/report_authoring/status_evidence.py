@@ -244,6 +244,9 @@ def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False, interna
             if groups[key[0]] != 1 or tokens[key[2]] != 1:
                 _review(row, 'Check the Matrix group and step identity.')
                 continue
+            if (draft and draft.get('current_execution') and not draft.get('revocation')
+                    and _verdict(draft['comment']) == 'not_applicable' and authored_fields(draft).get('comment') == 'set'):
+                row['reported_not_applicable'] = True
             if draft and draft.get('execution_details'):
                 if row['linked']:
                     _review(row, 'Check linked evidence against the execution details.')
@@ -577,6 +580,7 @@ def _retire_decisions(rows, drafts, limits):
         draft = drafts.get(key)
         if draft and draft['version'] <= limit['version']:
             row['saved_comment'] = ''
+            row.pop('reported_not_applicable', None)
         if draft and draft.get('decision') and draft['version'] <= limit['version']:
             # This text was authored as part of the former decision, not a
             # separate manual failure reported after the retest.
