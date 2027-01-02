@@ -2162,15 +2162,17 @@
         "route": "sol_direct",
         "scope": "Improve Workbench matrix group headers with colored dots and the recorded non-Pass step list, preserving progress, qualification and navigation.",
         "scope_paths": [
-          "frontend/src/features/project-workbench/groupManagement.css",
-          "frontend/src/features/project-workbench/matrixProgress.ts",
+          "frontend/src/features/project-workbench/GroupStatus.tsx",
+          "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
           "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
-          "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx"
+          "frontend/src/features/project-workbench/groupManagement.css",
+          "frontend/src/features/project-workbench/matrixProgress.test.ts",
+          "frontend/src/features/project-workbench/matrixProgress.ts"
         ],
         "risk_reasons": [],
         "activation_head": "7e41bb581983315c6babdc01c70230753ceaf712",
         "started_at": "2027-01-02T06:02:36.128566Z",
-        "updated_at": "2027-01-02T07:05:02.050353Z",
+        "updated_at": "2027-01-02T07:05:29.280617Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
