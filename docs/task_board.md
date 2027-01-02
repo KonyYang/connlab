@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_WORKBENCH_REVIEW_BELL",
+    "task_id": "TASK_WORKBENCH_REVIEW_GUIDANCE",
     "tier": "micro",
-    "subject": "0398842e7595169fc669a94ea64914fef9e69b64",
-    "summary": "Unify workbench review and missing-record indicators",
+    "subject": "431f82c9e5d19e48c48aabfbe49e92641488a8d7",
+    "summary": "说明待复核测量的处理方式并精简步骤提示",
     "disposition": "completed",
-    "decision_ref": "User confirmed local-only closure of the integrated review bell task and requested the group-header micro task.",
-    "closed_at": "2027-01-02T06:02:35.909361Z"
+    "decision_ref": "User confirmed close of the Chapter 6 template, Undo, and review guidance task.",
+    "closed_at": "2027-01-02T09:44:45.107066Z"
   },
   "retained_history": [
     {
@@ -2145,6 +2145,15 @@
       "disposition": "completed",
       "decision_ref": "User confirmed closure of the historical worksheet baseline repair",
       "closed_at": "2027-01-02T05:32:57.123676Z"
+    },
+    {
+      "task_id": "TASK_WORKBENCH_REVIEW_BELL",
+      "tier": "micro",
+      "subject": "0398842e7595169fc669a94ea64914fef9e69b64",
+      "summary": "Unify workbench review and missing-record indicators",
+      "disposition": "completed",
+      "decision_ref": "User confirmed local-only closure of the integrated review bell task and requested the group-header micro task.",
+      "closed_at": "2027-01-02T06:02:35.909361Z"
     }
   ],
   "tasks": {
@@ -2214,87 +2223,6 @@
             "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
             "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
             "frontend/src/features/project-workbench/matrixProgress.ts"
-          ]
-        }
-      }
-    },
-    "TASK_WORKBENCH_REVIEW_GUIDANCE": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\wb-review-guidance",
-      "branch": "codex/workbench-review-guidance",
-      "resources": [],
-      "integrated_head": "5afff4cd3225c0714cda7e09e34b0ad510ade37c",
-      "task": {
-        "task_id": "TASK_WORKBENCH_REVIEW_GUIDANCE",
-        "summary": "说明待复核测量的处理方式并精简步骤提示",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Add actionable guidance for unverified manual measurements in existing step details and review tooltips, and hide redundant leading exclamation marks when the review bell is visible. Preserve all status and qualification decisions.",
-        "scope_paths": [
-          "backend/application/group_completion_service.py",
-          "backend/application/report_authoring/detail_outcomes.py",
-          "backend/application/report_authoring/original_records.py",
-          "backend/application/report_authoring/status_evidence.py",
-          "backend/domain/group_progress.py",
-          "docs/architecture/report_matrix_details.md",
-          "frontend/src/features/project-workbench/MatrixStep.test.tsx",
-          "frontend/src/features/project-workbench/MatrixStep.tsx",
-          "frontend/src/features/project-workbench/workbenchMatrix.css",
-          "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-          "frontend/src/features/report-workspace/TestedProgress.test.tsx",
-          "frontend/src/features/report-workspace/TestedProgress.tsx",
-          "frontend/src/features/report-workspace/WorksheetDirect.test.tsx",
-          "frontend/src/features/report-workspace/WorksheetDirectRow.tsx",
-          "frontend/src/features/report-workspace/WorksheetInput.tsx",
-          "frontend/src/features/report-workspace/worksheetEdits.ts",
-          "frontend/src/features/report-workspace/worksheetQuick.ts",
-          "tests/integration/test_current_execution.py",
-          "tests/integration/test_report_execution_details.py"
-        ],
-        "risk_reasons": [],
-        "activation_head": "aae10d8a3633a0eed1f976742aa7a86fc430cddf",
-        "started_at": "2027-01-02T06:38:13.859228Z",
-        "updated_at": "2027-01-02T07:17:47.522521Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_WORKBENCH_REVIEW_GUIDANCE",
-          "stage": "revision",
-          "status": "running",
-          "summary": "Live acceptance found the Chapter 6 group picker still shows review counts from legacy execution flags.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_WORKBENCH_REVIEW_GUIDANCE",
-          "subject": "431f82c9e5d19e48c48aabfbe49e92641488a8d7",
-          "summary": "Use current review counts in the Chapter 6 group picker while preserving reconciliation for older or lagging execution receipts.",
-          "scope_ok": true,
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "168 worksheet and progress tests passed on the final revision, and production build passed. The immediately preceding integrated revision passed 173 Python and 296 frontend tests."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Checked matching execution and management revisions, retained the legacy reconciliation path, and reviewed the exact two-file delta."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "431f82c9e5d19e48c48aabfbe49e92641488a8d7",
-            "primary_before": "dc990a3c9ef9a7565045750693236526e744be33",
-            "integrated_head": "5afff4cd3225c0714cda7e09e34b0ad510ade37c",
-            "recovered": false
-          },
-          "changed_paths": [
-            "frontend/src/features/report-workspace/TestedProgress.test.tsx",
-            "frontend/src/features/report-workspace/TestedProgress.tsx"
           ]
         }
       }
