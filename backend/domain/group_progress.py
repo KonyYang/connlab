@@ -5,6 +5,7 @@ import re
 
 
 FINISHED_OUTCOMES = frozenset({'pass', 'acceptable', 'fail', 'refer'})
+ONGOING_COMMENTS = ('on-going', 'ongoing')
 
 
 def test_times(history, *, initial=None):
@@ -74,7 +75,7 @@ def step_progress(step, *, ordinary=False):
         return 'fail'
     if step['pending'] or comment in ('pending', 'pending*'):
         return 'pending'
-    if comment in ('on-going', 'ongoing'):
+    if comment in ONGOING_COMMENTS:
         return 'ongoing'
     if step['review_required']:
         return 'review'

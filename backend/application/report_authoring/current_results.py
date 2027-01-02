@@ -3,6 +3,7 @@ from decimal import Decimal
 import re
 from uuid import UUID, uuid5
 
+from backend.domain.group_progress import ONGOING_COMMENTS
 from backend.domain.results_worksheet import current_inspection, inspection_conflict, measurement_text, selected_comment
 
 from .delivery_scope import step_key
@@ -95,7 +96,7 @@ def temperature_conflict(step, draft):
 
 def result_conflict(step, draft):
     comment = draft['comment'].strip().rstrip('.。').casefold()
-    if missing_reading(step, draft['result']) and comment not in ('', 'pending', 'on-going'):
+    if missing_reading(step, draft['result']) and comment not in ('', 'pending', *ONGOING_COMMENTS):
         return 'Complete the missing reading or choose Pending.'
     if comment in ('ref', 'refer'):
         result = draft['result']

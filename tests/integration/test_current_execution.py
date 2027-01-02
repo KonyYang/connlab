@@ -228,6 +228,34 @@ def test_display_only_threshold_edits_cannot_hide_temperature_conflict(editor):
         assert item["effective_tested"] and item["review_required"] and not item["verified_pass"]
 
 
+@pytest.mark.parametrize(("comment", "outcome", "review"), [
+    ("On-going", "ongoing", False),
+    ("Ongoing", "ongoing", False),
+    ("Pending", "pending", False),
+    ("Pass", "pending", True),
+])
+def test_missing_llcr_reading_respects_explicit_progress_comment(editor, comment, outcome, review):
+    client, factory = editor
+    publish(client, lambda data: data["rows"][2].update(
+        test_item="Contact Resistance, Low Level (LLCR)", method="EIA-364-23",
+        condition="20 mV, 100 mA", requirement="Initial ≤ 0.3 mΩ",
+    ))
+    step = target(snapshot(factory), 3)
+    mark(client, 0, step)
+    ok(client.post(DRAFTS, json=edit(**step, current_execution=True, result="Initial ≤ mΩ",
+                                     comment=comment, comment_edited=True)))
+
+    status = ok(client.get("/api/projects/P1/group-completion"))
+    group, = status["groups"]
+    item = next(row for row in group["steps"] if row["step_token"] == "3")
+    assert item["saved_comment"] == comment
+    assert item["effective_tested"] and not item["finished"]
+    assert item["outcome"] == outcome and item["pending"] == (outcome == "pending")
+    assert item["review_required"] is review
+    assert not item["verified_pass"] and not item["verified_fail"]
+    assert group["status"] == "in_progress" and status["summary"]["finished"] == 0
+
+
 def test_unlinked_professional_reading_does_not_become_a_verified_pass(editor):
     client, factory = editor
     publish(client, lambda data: data["rows"][2].update(test_item="LLCR", method="EIA-364-23"))

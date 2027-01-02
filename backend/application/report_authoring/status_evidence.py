@@ -4,6 +4,7 @@ from hashlib import sha256
 import logging
 from unicodedata import normalize
 
+from backend.domain.group_progress import ONGOING_COMMENTS
 from backend.domain.report_authoring import ReportAuthoringConflict
 from backend.domain.results_worksheet import _ACCEPT, _CURRENT_VERDICT
 from . import retest_evidence
@@ -267,7 +268,9 @@ def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False, interna
                 row.update(not_applicable=True, saved_result='', saved_comment='N/A')
                 continue
             if draft and draft.get('current_execution') and not row['linked'] and missing_reading(step, draft['result']):
-                row.update(saved_result=draft['result'], saved_comment=draft['comment'], draft=True, pending=True)
+                comment = draft['comment'].strip().rstrip('.。').casefold()
+                row.update(saved_result=draft['result'], saved_comment=draft['comment'], draft=True,
+                           pending=comment not in ONGOING_COMMENTS)
                 if reason := result_conflict(step, draft):
                     row['result_conflict'] = reason
                     _review(row, reason)
