@@ -2123,11 +2123,11 @@
   "tasks": {
     "TASK_WORKBENCH_DONE_RESULT_HINT": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\wb-result-tooltip",
       "branch": "codex/workbench-done-result-hint",
       "resources": [],
-      "integrated_head": "1e9748e80f9f34840c184a66bc85889e12547f32",
+      "integrated_head": "6b949dfae2b767576c5f03871c58389ab8d49d97",
       "task": {
         "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
         "summary": "工作台悬浮仅显示已 Done 的步骤结果",
@@ -2181,7 +2181,7 @@
         "risk_reasons": [],
         "activation_head": "2062dc8996bee5648713cacb7553b86ad51f613c",
         "started_at": "2027-01-01T08:52:00.853878Z",
-        "updated_at": "2027-01-02T00:47:30.458766Z",
+        "updated_at": "2027-01-02T00:51:51.000662Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -2191,7 +2191,82 @@
           "summary": "用户确认继续调整工作台步骤交互。移除右键弹窗，F2 和缺原始资料提示定位第 6 章，保留主状态、复核及交付保护。仅本地交付。",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
+          "subject": "155f025a00e6511cbec1782ed25c78d9a07bcfdf",
+          "summary": "Route Matrix inspection and missing original data to the exact Chapter 6 entry. Keep current manual outcomes separate from confirmation and release. Preserve selection on return only.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/group_completion_service.py",
+            "backend/application/report_authoring/current_projection.py",
+            "backend/application/report_authoring/measurement_summary.py",
+            "backend/application/report_authoring/original_records.py",
+            "backend/application/report_authoring/status_evidence.py",
+            "backend/application/report_authoring/worksheet_coverage.py",
+            "docs/architecture/report_matrix_details.md",
+            "frontend/src/api/client.ts",
+            "frontend/src/api/reportAuthoring.ts",
+            "frontend/src/features/project-workbench/MatrixStep.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
+            "frontend/src/features/project-workbench/matrixProgress.ts",
+            "frontend/src/features/project-workbench/workbenchMatrix.css",
+            "frontend/src/features/report-workspace/ExecutionDetailReview.tsx",
+            "frontend/src/features/report-workspace/ExecutionDetailRows.tsx",
+            "frontend/src/features/report-workspace/ReportGroupSteps.test.tsx",
+            "frontend/src/features/report-workspace/ReportGroupSteps.tsx",
+            "frontend/src/features/report-workspace/ReportStepWorkflow.test.tsx",
+            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
+            "frontend/src/features/report-workspace/StepReportEvidence.test.tsx",
+            "frontend/src/features/report-workspace/StepReportEvidence.tsx",
+            "frontend/src/features/report-workspace/WorksheetStepDetails.tsx",
+            "frontend/src/features/report-workspace/resultsWorksheet.css",
+            "frontend/src/features/report-workspace/stepLink.ts",
+            "frontend/src/features/report-workspace/testedResults.ts",
+            "frontend/src/features/report-workspace/worksheetQuick.ts",
+            "tests/integration/test_current_execution_output.py",
+            "tests/integration/test_original_records.py",
+            "tests/integration/test_status_evidence.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "430 Vitest tests across 11 suites and npm run build. Rechecked the combined selection, styling and navigation edits."
+            },
+            {
+              "status": "passed",
+              "summary": "262 distinct managed Python cases across targeted runs. Six stale summary checks also failed on master, then passed in the 57-case rerun after correcting the expected active scope. 40 checks for coverage, retest and consistency passed."
+            },
+            {
+              "status": "passed",
+              "summary": "Isolated DL-2027-01-001 Group H Chrome checks at 848, 887 and 1280 px: F2, context menu, return focus and filter, manual Pass and Fail, pending, conflicts, detail source binding, reloaded link and matching file download. Matrix groups unchanged."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "UI and evidence projection on existing execution and worksheet paths, with regression tests."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Self-review of the scoped diff, source eligibility, step identity, retest navigation, working copy and release boundary."
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "Same-agent focused web and API checks using isolated data. No full Office run."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "155f025a00e6511cbec1782ed25c78d9a07bcfdf",
+            "primary_before": "ae55887d586632111b521ed2b4483fec47d1a5d2",
+            "integrated_head": "6b949dfae2b767576c5f03871c58389ab8d49d97",
+            "recovered": false
+          }
+        }
       }
     }
   }
