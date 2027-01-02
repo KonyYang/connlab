@@ -481,6 +481,9 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
               onClick={tool.cancel}>Cancel import</ActionButton>
           </>}
           <span className="c6-space"/>
+          {!readOnly && !writeLocked && !executing && !operation && !reportSave?.generating &&
+            edits?.canUndoCell(group.id) && <ActionButton icon="undo" size="compact" variant="quiet"
+              title="Undo last Results or Comment edit in this group" onClick={()=>edits.undoCell(group.id)}>Undo</ActionButton>}
           <GroupTools key={group.id} direct={internal}>
             <div className="cl-bar c6-group-actions">
               <ActionButton size="compact" icon="list" variant="quiet" aria-pressed={wide}

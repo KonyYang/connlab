@@ -933,6 +933,36 @@ it('fills a verified template from the first typed digit and keeps manual Commen
   expect(tested(2).checked).toBe(false);
 });
 
+it('reopens a long Results template over saved text and undoes one reading edit',async()=>{
+  const user=userEvent.setup();
+  const sentence='No evidence of arc-over or insulation breakdown, leakage current ≤ '+gap+' nA';
+  const dwv={...rise,test:'Dielectric Withstanding Voltage',metrics:['dwv'],result_templates:[sentence]};
+  rows=[blank,dwv];
+  const {write}=currentExecution();
+  saved=[draft(dwv,'1','Pass')];
+  await show();
+  const input=field('2 Result');
+  const options=screen.getByRole('button',{name:'Show result options for step 2'});
+  await user.click(options);
+  await user.click(screen.getByRole('option',{name:/No evidence of arc-over/}));
+  expect(input.value).toBe(sentence);
+  expect(input.value.slice(input.selectionStart,input.selectionEnd)).toBe(gap);
+  await user.tab();
+  expect(input.value).toBe('1');
+  expect(saveWorksheetDraft).not.toHaveBeenCalled();
+
+  await user.click(options);
+  await user.click(screen.getByRole('option',{name:/No evidence of arc-over/}));
+  await user.keyboard('250');
+  expect(input.value).toBe(sentence.replace(gap,'250'));
+  const undo=screen.getByRole('button',{name:'Undo',exact:true});
+  await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalled());
+  await user.click(undo);
+  expect(input.value).toBe('1');
+  expect(field('2 Comment').value).toBe('Pass');
+  expect(write).not.toHaveBeenCalled();
+});
+
 it('keeps unfinished template blanks in a draft and advances through them with Tab',async()=>{
   const user=userEvent.setup();
   rows=[blank,{...rise,test:'Mating Force',metrics:['force'],result_templates:[forces]}];
@@ -1018,7 +1048,7 @@ it('allows plain input, explicit clearing and pasting a complete sentence over a
   await user.click(input);
   await user.paste('IR measured at 10 MΩ');
   expect(input.value).toBe('IR measured at 10 MΩ');
-  expect(screen.queryByRole('button',{name:'Show result options for step 2'})).toBeNull();
+  expect(screen.getByRole('button',{name:'Show result options for step 2'})).toBeTruthy();
   await user.clear(input);
   expect(input.value).toBe('');
   await user.keyboard('See original reading');

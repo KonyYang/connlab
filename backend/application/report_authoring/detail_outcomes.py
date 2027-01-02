@@ -174,7 +174,9 @@ def detail_summary(details):
     applicable = len(details) - counts['not_applicable']
     return dict(total=len(details), applicable=applicable, finished=sum(counts[k] for k in FINISHED_OUTCOMES),
                 failed=counts['fail'], references=counts['refer'], passed=counts['pass'] + counts['acceptable'],
-                review=counts['review'] + counts['incomplete'] + int(not applicable))
+                review=counts['review'] + counts['incomplete'] + int(not applicable),
+                acceptable=counts['acceptable'], ongoing=counts['ongoing'], pending=counts['pending'],
+                not_started=counts['not_started'])
 
 
 def detail_complete(summary):
@@ -202,10 +204,14 @@ def parent_outcome(summary):
     if summary['review']:
         return 'review'
     if not detail_complete(summary):
-        return 'pending'
+        if summary['not_started'] == summary['applicable']:
+            return 'not_started'
+        return 'ongoing' if summary['ongoing'] or not summary['pending'] else 'pending'
     if summary['failed']:
         return 'fail'
-    return 'refer' if summary['references'] else 'pass'
+    if summary['references']:
+        return 'refer'
+    return 'acceptable' if summary['acceptable'] else 'pass'
 
 
 def changed_detail_scope(draft, parent, identity, *, retest=None):

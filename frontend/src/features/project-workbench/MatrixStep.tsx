@@ -1,7 +1,7 @@
 import {memo, useLayoutEffect, useRef, useState} from "react";
 import {createPortal} from "react-dom";
 import {UiIcon} from "../../components/common/UiIcon";
-import {executionLabel, isNotStarted, markerLabels, stepCaption, stepMarker, stepConflict, hasMissingRecords, reportLabel, type StepMarker, type StepProgress} from "./matrixProgress";
+import {executionLabel, isNotStarted, markerLabels, stepCaption, stepMarker, stepConflict, hasMissingRecords, recordedReviewMarker, reportLabel, type StepMarker, type StepProgress} from "./matrixProgress";
 import type {MatrixProjectionTokenCell} from "./projectWorkbenchMatrixProjectionSelectors";
 
 type Props = {
@@ -44,14 +44,6 @@ function Hint({reason,button,dismiss}: {
   return <div className="wb-step-hint" ref={box} role="tooltip">{reason}</div>;
 }
 
-function recordedReviewMarker(step: StepProgress) {
-  const {facts, execution} = step;
-  if (execution!=="tested" || !facts?.effective_tested || facts.verified_fail || facts.reported_fail ||
-      facts.retest_id || facts.retest_review) return;
-  const comment=facts.saved_comment?.trim().replace(/[.。]+$/, "").toLowerCase();
-  if (comment==="pass" || comment==="acceptable") return comment;
-}
-
 function describeStep(step:StepProgress, loading:boolean, reviewReason?:string, recorded?:StepMarker) {
   if (loading) return markerLabels.loading[1];
   if (isNotStarted(step)) return executionLabel(step);
@@ -83,7 +75,7 @@ export const MatrixStep = memo(function MatrixStep({step,loading,selected,needsR
   const note=cell.rawToken.slice(number.length);
   const status=stepMarker(step,loading);
   // The badge can show the operator's recorded verdict while the bell carries the unresolved evidence.
-  const recorded=status==="review" && !loading && needsReview ? recordedReviewMarker(step) : undefined;
+  const recorded=recordedReviewMarker(step,status,!loading && needsReview);
   const main=recorded ?? status;
   const conflict=stepConflict(step);
   const recordIssue=hasMissingRecords(step) ? "Original test data missing" : undefined;
