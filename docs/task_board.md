@@ -2123,11 +2123,11 @@
   "tasks": {
     "TASK_WORKBENCH_DONE_RESULT_HINT": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\wb-result-tooltip",
       "branch": "codex/workbench-done-result-hint",
       "resources": [],
-      "integrated_head": "aff693ac8f4a6a508f2756a349125958c183130f",
+      "integrated_head": "a7e1dd86cb5476af77cc320e0ad051d2a11f2808",
       "task": {
         "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
         "summary": "工作台悬浮仅显示已 Done 的步骤结果",
@@ -2181,7 +2181,7 @@
         "risk_reasons": [],
         "activation_head": "2062dc8996bee5648713cacb7553b86ad51f613c",
         "started_at": "2027-01-01T08:52:00.853878Z",
-        "updated_at": "2027-01-02T03:06:31.314437Z",
+        "updated_at": "2027-01-02T03:13:43.140725Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -2191,7 +2191,47 @@
           "summary": "User requests current Chapter 6 workbench progress, no review workload for On-going, and Word differences deferred to report generation or synchronization.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
+          "subject": "ea58bbe0588fc2ce97d333b29df3add608f086d3",
+          "summary": "Derive Workbench status from current Chapter 6 entries and exclude On-going from the review queue. Preserve report-side Word comparison and original-content protection.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/group_completion_service.py",
+            "backend/application/report_authoring/status_evidence.py",
+            "backend/domain/group_progress.py",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
+            "frontend/src/features/project-workbench/matrixProgress.test.ts",
+            "frontend/src/features/project-workbench/matrixProgress.ts",
+            "tests/integration/test_status_evidence.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "102 integration tests cover current execution, group counts, original record and applicability protections, and Word conflicts during report save."
+            },
+            {
+              "status": "passed",
+              "summary": "135 matrix tests and the TypeScript/Vite production build passed."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Self-reviewed the exact diff and verified current result and comment survive a Word collision only in the workbench projection."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "ea58bbe0588fc2ce97d333b29df3add608f086d3",
+            "primary_before": "5de6bddff24dc1c7b3991ab59dc196c8cc56e93d",
+            "integrated_head": "a7e1dd86cb5476af77cc320e0ad051d2a11f2808",
+            "recovered": false
+          }
+        }
       }
     }
   }
