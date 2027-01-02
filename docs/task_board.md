@@ -2150,11 +2150,11 @@
   "tasks": {
     "TASK_WORKBENCH_GROUP_INDICATORS": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\wb-group-indicators",
       "branch": "codex/workbench-group-indicators",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "9d460d3b001051c0620756cd1ba04de9b6fe34c4",
       "task": {
         "task_id": "TASK_WORKBENCH_GROUP_INDICATORS",
         "summary": "工作台组别状态圆点和非 Pass 步骤提示",
@@ -2170,9 +2170,46 @@
         "risk_reasons": [],
         "activation_head": "7e41bb581983315c6babdc01c70230753ceaf712",
         "started_at": "2027-01-02T06:02:36.128566Z",
-        "updated_at": "2027-01-02T06:02:36.128566Z",
+        "updated_at": "2027-01-02T06:08:44.329289Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_WORKBENCH_GROUP_INDICATORS",
+          "subject": "527584889f69615b2bc41dabb837d863233ec787",
+          "summary": "Add same-color group status dots and list recorded non-Pass steps in the group hover text, with Fail first.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
+            "frontend/src/features/project-workbench/groupManagement.css",
+            "frontend/src/features/project-workbench/matrixProgress.ts"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "137 Vitest cases passed on the final rerun and TypeScript/Vite build passed. One step-selection assertion failed on the first run and passed on the unchanged rerun and on the clean baseline."
+            },
+            {
+              "status": "passed",
+              "summary": "Isolated browser stylesheet preview verified red, blue, orange and green 8px highlighted dots, a black unstarted label, and native title lines. Component tests verify data-driven hover text, Fail order and the Acceptable pass count."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Self-reviewed the four-file diff, existing group status navigation and review step behavior. git diff --check passed."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "527584889f69615b2bc41dabb837d863233ec787",
+            "primary_before": "917f0f093c9deab634c589254811d70c8b6e0f7b",
+            "integrated_head": "9d460d3b001051c0620756cd1ba04de9b6fe34c4",
+            "recovered": false
+          }
+        }
       }
     }
   }
