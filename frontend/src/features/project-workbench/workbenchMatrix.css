@@ -140,7 +140,17 @@
   font-weight: 700;
   line-height: 1;
 }
-.wb-progress [data-marker="acceptable"] svg { vertical-align: -3px; }
+.wb-progress [data-marker="acceptable"][aria-hidden="true"] { position: relative; }
+.wb-progress [data-marker="acceptable"][aria-hidden="true"]::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 0.03em;
+  inset-inline-start: 0.1em;
+  inline-size: 0.15em;
+  block-size: 0.15em;
+  border-radius: 50%;
+  background: currentColor;
+}
 .wb-progress .wb-step button[data-report] > span { color: inherit; }
 .wb-progress :is([data-marker], button[data-report]) { color: var(--step-ink, #172033); }
 .wb-progress :is([data-report="unknown"], [data-marker="unknown"], [data-report="not_tested"], [data-marker="not_tested"]) { --step-ink:#000; }

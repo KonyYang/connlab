@@ -14,13 +14,7 @@ type Props = {
 export function StepSymbol({marker}:{marker:StepMarker}) {
   const symbol=markerLabels[marker][0];
   if (!symbol) return null;
-  return <span aria-hidden="true" data-marker={marker}>
-    {marker==="acceptable" ? <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor"
-      strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M3 11.2 8 16.3 17.7 3.8"/>
-      <circle cx="7.4" cy="5.4" r="2.3" fill="currentColor" stroke="none"/>
-    </svg> : symbol}
-  </span>;
+  return <span aria-hidden="true" data-marker={marker}>{symbol}</span>;
 }
 
 // The tooltip stays outside the scrollable table and uses the saved worksheet result.
