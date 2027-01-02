@@ -2242,6 +2242,8 @@
           "frontend/src/features/project-workbench/MatrixStep.tsx",
           "frontend/src/features/project-workbench/workbenchMatrix.css",
           "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
+          "frontend/src/features/report-workspace/TestedProgress.test.tsx",
+          "frontend/src/features/report-workspace/TestedProgress.tsx",
           "frontend/src/features/report-workspace/WorksheetDirect.test.tsx",
           "frontend/src/features/report-workspace/WorksheetDirectRow.tsx",
           "frontend/src/features/report-workspace/WorksheetInput.tsx",
@@ -2253,7 +2255,7 @@
         "risk_reasons": [],
         "activation_head": "aae10d8a3633a0eed1f976742aa7a86fc430cddf",
         "started_at": "2027-01-02T06:38:13.859228Z",
-        "updated_at": "2027-01-02T07:15:55.868250Z",
+        "updated_at": "2027-01-02T07:15:56.306699Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
