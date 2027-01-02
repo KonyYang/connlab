@@ -519,7 +519,8 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(status.textContent).not.toMatch(/Pass|Review/);
   });
 
-  it("shows only the saved result of a Done step and keeps the conflict in F2 details",async()=>{
+  it("shows the saved result of a Done step and opens conflict details on click or F2",async()=>{
+    bindRuntime({schema_version:1,environment:"development",instance_id:"test",default_output_paths:{}});
     const user=userEvent.setup();
     progressPreview("cm-1",["1","2","6(1)"]);
     const base={group_id:"ga",row_id:"r1",finished:false,reasons:[]};
@@ -538,7 +539,8 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
       {group_id:"ga",row_id:"r1",step_token:"1",status:"missing",reasons:[],result_ids:[]},
       {group_id:"ga",row_id:"r1",step_token:"2",status:"missing",reasons:[],result_ids:[]},
     ]});
-    render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
+    const launch=vi.fn();
+    render(<LaunchWorksheet.Provider value={launch}><ProjectWorkbenchMatrixProjectionPanel projectId="P1"/></LaunchWorksheet.Provider>);
     await screen.findByText("0/3 completed");
     const conflict=screen.getByRole("button",{name:"1"});
     expect(conflict.textContent).toBe("!1");
@@ -566,7 +568,15 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     const result=await screen.findByText("Damage");
     expect(result.closest(".wb-step-hint")?.textContent).toBe("Damage");
     expect(apiMocks.getReportCoverage).not.toHaveBeenCalled();
+    const reviewLink={projectId:"P1",matrix:"cm-1",group:"ga",row:"r1",token:"1",basis:true,panel:"details"};
+    await user.click(conflict);
+    expect(launch).toHaveBeenCalledTimes(1);
+    expect(launch).toHaveBeenLastCalledWith(reviewLink);
     fireEvent.keyDown(conflict,{key:"F2"});
+    expect(launch).toHaveBeenCalledTimes(2);
+    expect(launch).toHaveBeenLastCalledWith(reviewLink);
+    fireEvent.click(unconfirmed);
+    expect(launch).toHaveBeenLastCalledWith({projectId:"P1",matrix:"cm-1",group:"ga",row:"r1",token:"2"});
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(fireEvent.contextMenu(unconfirmed)).toBe(true);
     expect(apiMocks.getReportCoverage).not.toHaveBeenCalled();
@@ -765,7 +775,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
       expect(screen.getByText("2/2 tested")).toBeTruthy();
     }
     fireEvent.click(screen.getByRole("button",{name:"3(a)"}));
-    expect(open).toHaveBeenCalledWith({projectId:"P1",matrix:"cm-1",group:"ga",row:"r1",token:"3(a)"});
+    expect(open).toHaveBeenCalledWith({projectId:"P1",matrix:"cm-1",group:"ga",row:"r1",token:"3(a)",basis:true,panel:"details"});
     open.mockClear();
     fireEvent.change(filter,{target:{value:"open"}});
     expect(screen.getByText(/No matches/)).toBeTruthy();
@@ -840,7 +850,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     fireEvent.focus(target);
     expect(screen.queryByRole("tooltip")).toBeNull();
     fireEvent.click(target);
-    expect(open).toHaveBeenCalledWith({projectId:"P1",matrix:"cm-1",group:"ga",row:"r1",token:"3(a)"});
+    expect(open).toHaveBeenCalledWith({projectId:"P1",matrix:"cm-1",group:"ga",row:"r1",token:"3(a)",panel:"details"});
     const current={...summary,conflict:0,applicable:1,not_applicable:1};
     apiMocks.getGroupCompletion.mockResolvedValue(snapshot({revision:3,summary:current,
       groups:[{...initial,summary:current,steps:[steps[0],{...rows[1],state:"not_tested",restriction:"not_applicable"}]}]}));

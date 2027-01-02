@@ -126,7 +126,9 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
     }
     rememberPosition({step},button,view);
     // Resolve the shortcut after any pending progress read, using the same facts as the marker.
-    const destinationPanel=panel ?? (hasMissingRecords(destination) ? "sources" : undefined);
+    const needsReview=matchesProgress(destination,{search:"",filter:"attention"});
+    const defaultPanel=needsReview ? "details" : undefined;
+    const destinationPanel=panel ?? (hasMissingRecords(destination) ? "sources" : defaultPanel);
     const review=facts && (facts.retest_id || destinationPanel && (facts.review_required || facts.evidence_review_required ||
       facts.reported_fail || facts.previous_fail || facts.verified_fail || facts.retest_review));
     const target:StepLink = destinationPanel && destinationPanel!=="review" ? {...step,panel:destinationPanel} : step;
