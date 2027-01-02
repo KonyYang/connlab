@@ -44,7 +44,15 @@ function Hint({reason,button,dismiss}: {
   return <div className="wb-step-hint" ref={box} role="tooltip">{reason}</div>;
 }
 
-function describeStep(step:StepProgress, loading:boolean, reviewReason?:string) {
+function recordedReviewMarker(step: StepProgress) {
+  const {facts, execution} = step;
+  if (execution!=="tested" || !facts?.effective_tested || facts.verified_fail || facts.reported_fail ||
+      facts.retest_id || facts.retest_review) return;
+  const comment=facts.saved_comment?.trim().replace(/[.。]+$/, "").toLowerCase();
+  if (comment==="pass" || comment==="acceptable") return comment;
+}
+
+function describeStep(step:StepProgress, loading:boolean, reviewReason?:string, recorded?:StepMarker) {
   if (loading) return markerLabels.loading[1];
   if (isNotStarted(step)) return executionLabel(step);
   const {execution,facts}=step;
@@ -58,7 +66,9 @@ function describeStep(step:StepProgress, loading:boolean, reviewReason?:string) 
   }
   if(reviewReason) labels.add(reviewReason);
   if(facts?.result_conflict) labels.add(facts.result_conflict);
-  if(facts?.saved_comment && facts.outcome!=="not_started") labels.add(facts.saved_comment);
+  if(facts?.saved_comment && facts.outcome!=="not_started") {
+    labels.add(recorded ? "Recorded "+markerLabels[recorded][1] : facts.saved_comment);
+  }
   return Array.from(labels).join(" · ");
 }
 
@@ -71,13 +81,17 @@ export const MatrixStep = memo(function MatrixStep({step,loading,selected,needsR
   const {cell,unique} = step;
   const number=cell.rawToken.match(/^\p{Decimal_Number}+/u)?.[0] ?? cell.rawToken;
   const note=cell.rawToken.slice(number.length);
-  const main=stepMarker(step,loading);
+  const status=stepMarker(step,loading);
+  // The badge can show the operator's recorded verdict while the bell carries the unresolved evidence.
+  const recorded=status==="review" && !loading && needsReview ? recordedReviewMarker(step) : undefined;
+  const main=recorded ?? status;
+  const conflict=stepConflict(step);
   const recordIssue=hasMissingRecords(step) ? "Original test data missing" : undefined;
   const defaultReviewReason=step.facts?.reported_fail ? "Reported failure" : "Review required";
   const reviewReason=needsReview
-    ? stepConflict(step) || recordIssue || step.facts?.reasons?.[0] || defaultReviewReason
+    ? conflict || recordIssue || step.facts?.reasons?.[0] || defaultReviewReason
     : undefined;
-  const description=describeStep(step,loading,reviewReason);
+  const description=describeStep(step,loading,reviewReason,recorded);
   const previewReason = () => {
     clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setShow(true),250);
@@ -87,7 +101,7 @@ export const MatrixStep = memo(function MatrixStep({step,loading,selected,needsR
       onMouseEnter={reviewReason ? previewReason : undefined}
       onMouseLeave={hide}
       ref={button} type="button" data-report={main}
-      data-conflict={main!=="not_tested" && main!=="not_applicable" && stepConflict(step) ? true : undefined}
+      data-conflict={!recorded && main!=="not_tested" && main!=="not_applicable" && conflict ? true : undefined}
       className={`runtime-console-matrix-token${selected ? " is-selected" : ""}`}
       data-step-link={unique ? `Open ${cell.groupLabel} · Step ${cell.rawToken} in Test Results` : undefined}
       aria-label={cell.rawToken}
