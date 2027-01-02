@@ -2132,11 +2132,11 @@
   "tasks": {
     "TASK_WORKBENCH_REVIEW_BELL": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2ccba-4ce8-7070-872b-7403cb59a26a\\workbench-review-bell",
       "branch": "codex/workbench-review-bell",
       "resources": [],
-      "integrated_head": "b3607434143d2e793a3a96e6bbc10900aca73219",
+      "integrated_head": "90300913d65108bc03859d08ed871033e77f14c8",
       "task": {
         "task_id": "TASK_WORKBENCH_REVIEW_BELL",
         "summary": "Unify workbench review and missing-record indicators",
@@ -2154,7 +2154,7 @@
         "risk_reasons": [],
         "activation_head": "c6ff13d3f956c061c18a447810e143cbd173c983",
         "started_at": "2027-01-02T04:56:15.102107Z",
-        "updated_at": "2027-01-02T05:11:09.965637Z",
+        "updated_at": "2027-01-02T05:17:19.080921Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -2164,7 +2164,43 @@
           "summary": "User approved a short tooltip only for steps with the review bell and requested paired load-time measurement on DL-2026-12-006.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_WORKBENCH_REVIEW_BELL",
+          "subject": "0398842e7595169fc669a94ea64914fef9e69b64",
+          "summary": "Show a single short issue reason only on workbench steps with a review bell.",
+          "scope_ok": true,
+          "changed_paths": [
+            "docs/architecture/report_matrix_details.md",
+            "frontend/src/features/project-workbench/MatrixStep.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "265 targeted tests passed and both TypeScript/Vite builds passed. On isolated DL-2026-12-006, Playwright verified no tooltip for normal steps, one reason on both the number and bell, exact section and step opening, return focus and Escape at 867 and 1440 px. All 55 checked project revision rows matched the baseline."
+            },
+            {
+              "status": "passed",
+              "summary": "Paired fresh-context timing, 12 visits per production build after 2 warmups. Median status-ready time 512.8 ms before and 511.7 ms after, with a +0.2 ms median paired difference. No measurable change in this sample."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Self-reviewed the three-file diff, hover and focus behavior, existing navigation, measurement method and screenshots. git diff --check passed."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "0398842e7595169fc669a94ea64914fef9e69b64",
+            "primary_before": "16032f6504f57eae1cbd5be6bb307d03dd4260c3",
+            "integrated_head": "90300913d65108bc03859d08ed871033e77f14c8",
+            "recovered": false
+          }
+        }
       }
     },
     "TASK_INTERNAL_WORKSHEET_BASIS": {
