@@ -2211,6 +2211,34 @@
           }
         }
       }
+    },
+    "TASK_WORKBENCH_REVIEW_GUIDANCE": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\wb-review-guidance",
+      "branch": "codex/workbench-review-guidance",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_WORKBENCH_REVIEW_GUIDANCE",
+        "summary": "说明待复核测量的处理方式并精简步骤提示",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Add actionable guidance for unverified manual measurements in existing step details and review tooltips, and hide redundant leading exclamation marks when the review bell is visible. Preserve all status and qualification decisions.",
+        "scope_paths": [
+          "backend/application/report_authoring/original_records.py",
+          "backend/application/report_authoring/status_evidence.py",
+          "backend/application/group_completion_service.py",
+          "frontend/src/features/project-workbench/workbenchMatrix.css",
+          "tests/integration/test_current_execution.py"
+        ],
+        "risk_reasons": [],
+        "activation_head": "aae10d8a3633a0eed1f976742aa7a86fc430cddf",
+        "started_at": "2027-01-02T06:38:13.859228Z",
+        "updated_at": "2027-01-02T06:38:13.859228Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
