@@ -2175,12 +2175,13 @@
           "tests/integration/test_current_execution_output.py",
           "tests/integration/test_current_step_applicability.py",
           "tests/integration/test_original_records.py",
-          "tests/integration/test_report_execution_details.py"
+          "tests/integration/test_report_execution_details.py",
+          "tests/integration/test_status_evidence.py"
         ],
         "risk_reasons": [],
         "activation_head": "2062dc8996bee5648713cacb7553b86ad51f613c",
         "started_at": "2027-01-01T08:52:00.853878Z",
-        "updated_at": "2027-01-02T00:44:02.007521Z",
+        "updated_at": "2027-01-02T00:47:30.458766Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
