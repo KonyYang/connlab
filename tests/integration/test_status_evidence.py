@@ -74,6 +74,26 @@ def test_unsigned_na_remains_in_scope_and_requests_a_review(lab):
     assert not row['review_required']
 
 
+def test_current_na_text_stays_visible_during_word_conflict_without_excluding_step(lab):
+    from tests.integration.test_worksheet_tested import TESTED, command as tested_command
+
+    client = lab['client']
+    path = original(lab)
+    basis = ok(client.get(WORD))['basis']
+    ok(client.post(DRAFTS, json=edit(result='Scope observation', comment='N/A', observation='',
+                                     basis=basis, current_execution=True, comment_edited=True)))
+    ok(client.post(TESTED, json=tested_command(0, token='1', current_execution=True)))
+    doc = Document(path)
+    next(table for table in doc.tables if len(table.columns) == 6).rows[1].cells[4].text = 'External edit'
+    doc.save(path)
+
+    row = evidence(lab)[key()]
+    assert row['outcome'] == 'review' and row['word_state'] == 'conflict'
+    assert row['reported_not_applicable'] and row['review_required']
+    assert row['effective_tested'] and row['eligible'] and not row['finished']
+    assert not row['not_applicable'] and row['restriction'] is None
+
+
 def test_explicit_draft_fail_is_not_a_signature_or_a_word_receipt(lab):
     client = lab['client']
     ok(client.post(DRAFTS, json=edit(result='Broken lock', comment='Fail.')))

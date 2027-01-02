@@ -102,7 +102,7 @@ export type TestSummary = import("./tested").ExecutionCounts & {
 };
 export type StepStatus = import("./tested").TestedRow & {
   outcome?:"not_started"|"ongoing"|"refer"|"pending"|"pass"|"acceptable"|"fail"|"not_applicable"|"incomplete"|"review";
-  finished?:boolean; result_conflict?:string;
+  finished?:boolean; result_conflict?:string; reported_not_applicable?:boolean;
   missing_records?:{label:string;detail_id?:string}[];
   can_retest?:boolean; retest_id?:string|null; retest_review?:boolean;
   verified_pass:boolean; verified_fail:boolean; reported_fail:boolean; review_required:boolean;

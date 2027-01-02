@@ -1,5 +1,6 @@
 import {memo, useLayoutEffect, useRef, useState} from "react";
 import {createPortal} from "react-dom";
+import {UiIcon} from "../../components/common/UiIcon";
 import {executionLabel, isNotStarted, markerLabels, stepCaption, stepMarker, stepConflict, hasMissingRecords, reportLabel, type StepMarker, type StepProgress} from "./matrixProgress";
 import type {MatrixProjectionTokenCell} from "./projectWorkbenchMatrixProjectionSelectors";
 
@@ -7,6 +8,7 @@ type Props = {
   step: StepProgress;
   loading: boolean;
   selected: boolean;
+  needsReview: boolean;
   activate: (cell: MatrixProjectionTokenCell, button: HTMLButtonElement, panel?:"details"|"sources") => void;
   restoring: {current:boolean};
 };
@@ -42,7 +44,7 @@ function Hint({result,button,dismiss}: {
   return <div className="wb-step-hint" ref={box} role="tooltip">{result}</div>;
 }
 
-function describeStep(step:StepProgress, loading:boolean) {
+function describeStep(step:StepProgress, loading:boolean, needsReview:boolean) {
   if (loading) return markerLabels.loading[1];
   if (isNotStarted(step)) return executionLabel(step);
   const {execution,facts}=step;
@@ -54,12 +56,13 @@ function describeStep(step:StepProgress, loading:boolean) {
   if (!facts?.pending && !facts?.verified_pass && !facts?.verified_fail && !facts?.reported_fail) {
     labels.add(stepCaption(step));
   }
+  if(needsReview) labels.add("Review required");
   if(facts?.result_conflict) labels.add(facts.result_conflict);
   if(facts?.saved_comment && facts.outcome!=="not_started") labels.add(facts.saved_comment);
   return Array.from(labels).join(" · ");
 }
 
-export const MatrixStep = memo(function MatrixStep({step,loading,selected,activate,restoring}: Props) {
+export const MatrixStep = memo(function MatrixStep({step,loading,selected,needsReview,activate,restoring}: Props) {
   const [show,setShow] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -69,14 +72,14 @@ export const MatrixStep = memo(function MatrixStep({step,loading,selected,activa
   const number=cell.rawToken.match(/^\p{Decimal_Number}+/u)?.[0] ?? cell.rawToken;
   const note=cell.rawToken.slice(number.length);
   const main=stepMarker(step,loading);
-  const description=describeStep(step,loading);
+  const description=describeStep(step,loading,needsReview);
   const result=!loading && step.execution==="tested" ? step.facts?.saved_result?.trim() : undefined;
   return <span className="wb-step">
     <button
       onMouseEnter={() => { if (result) timer.current = window.setTimeout(() => setShow(true),250); }}
       onMouseLeave={hide}
       ref={button} type="button" data-report={main}
-      data-conflict={main!=="not_tested" && stepConflict(step) ? true : undefined}
+      data-conflict={main!=="not_tested" && main!=="not_applicable" && stepConflict(step) ? true : undefined}
       className={`runtime-console-matrix-token${selected ? " is-selected" : ""}`}
       data-step-link={unique ? `Open ${cell.groupLabel} · Step ${cell.rawToken} in Test Results` : undefined}
       aria-label={cell.rawToken}
@@ -96,6 +99,7 @@ export const MatrixStep = memo(function MatrixStep({step,loading,selected,activa
       <span className="wb-step-core">
         <StepSymbol marker={main}/>
         <span className="wb-step-number">{number}{note && <sup>{note}</sup>}</span>
+        {needsReview && <span className="wb-step-review"><UiIcon name="bell"/></span>}
       </span>
     </button>
     {hasMissingRecords(step) && <button type="button" className="wb-missing" title="Original test data missing"

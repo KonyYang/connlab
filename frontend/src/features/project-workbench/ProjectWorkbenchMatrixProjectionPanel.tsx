@@ -177,7 +177,8 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
   const filterLabels=summary?.finished==null ? filters : {...filters,tested:"Done",not_tested:"Not started"};
   const written = steps.filter(step => step.written).length;
   const signed = steps.filter(step => matchesProgress(step,{search:"",filter:"signed"})).length;
-  const attention = steps.filter(step => matchesProgress(step,{search:"",filter:"attention"})).length;
+  const reviewSteps = new Set(steps.filter(step => matchesProgress(step,{search:"",filter:"attention"})));
+  const attention = reviewSteps.size;
   const draftCount = steps.filter(step => matchesProgress(step,{search:"",filter:"draft"})).length;
   const detailGroup=detail && (navigation?.groups.get(detail.item.group_key) ?? detail.item);
   const jump=()=>{
@@ -280,7 +281,8 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
                       const step = progress.steps.get(cell)!;
                       const key = cell.tokenReference + ":" + index;
                       return <span key={key} data-worksheet-outcome="">
-                        <MatrixStep step={step} loading={loadingStatus} selected={selected === cell} activate={activate} restoring={restoring}/>
+                        <MatrixStep step={step} loading={loadingStatus} selected={selected === cell}
+                          needsReview={reviewSteps.has(step)} activate={activate} restoring={restoring}/>
                       </span>;
                     })}
                   </div>}
