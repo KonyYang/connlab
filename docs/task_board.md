@@ -2123,11 +2123,11 @@
   "tasks": {
     "TASK_WORKBENCH_DONE_RESULT_HINT": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\wb-result-tooltip",
       "branch": "codex/workbench-done-result-hint",
       "resources": [],
-      "integrated_head": "a7e1dd86cb5476af77cc320e0ad051d2a11f2808",
+      "integrated_head": "2016420403349952319f841921c8a10a956f7563",
       "task": {
         "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
         "summary": "工作台悬浮仅显示已 Done 的步骤结果",
@@ -2181,7 +2181,7 @@
         "risk_reasons": [],
         "activation_head": "2062dc8996bee5648713cacb7553b86ad51f613c",
         "started_at": "2027-01-01T08:52:00.853878Z",
-        "updated_at": "2027-01-02T03:18:08.500535Z",
+        "updated_at": "2027-01-02T03:21:18.926826Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -2191,7 +2191,39 @@
           "summary": "User feedback DL-2026-12-006 Group 5 Step 1: open Chapter 6 Step Details directly when the workbench step shows a review bell.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
+          "subject": "be0719e79ff9c02ee750125ba7868ec1d87435f1",
+          "summary": "Open Chapter 6 Step Details from a workbench step with a review bell.",
+          "scope_ok": true,
+          "changed_paths": [
+            "docs/architecture/report_matrix_details.md",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "265 frontend tests and TypeScript/Vite build passed. Chrome on an isolated DL-2026-12-006 copy at widths 867 and 1440 verified Group 5 Step 1 opens Details from the number, bell and Enter, reports Damage, and restores focus. Missing-record and plain step shortcuts verified. The copy retained all 55 Matrix and report revisions."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Reviewed the three-file diff and the existing review, missing-record, keyboard and ambiguous-step paths. git diff --check passed."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "be0719e79ff9c02ee750125ba7868ec1d87435f1",
+            "primary_before": "1b4c08844cb98b49b99f8ac3ce812c0a715424bd",
+            "integrated_head": "2016420403349952319f841921c8a10a956f7563",
+            "recovered": false
+          }
+        }
       }
     }
   }
