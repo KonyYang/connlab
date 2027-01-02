@@ -29,8 +29,14 @@ from tests.integration.test_worksheet_adoption import (
 def evidence(lab):
     project = ok(lab['client'].get('/api/projects/P1/group-completion'))
     steps = {step_key(item): item for group in project['groups'] for item in group['steps']}
-    for field in ('verified_pass', 'verified_fail', 'reported_fail', 'review_required'):
+    for field in ('verified_pass', 'verified_fail', 'reported_fail'):
         assert project['summary'][field] == sum(item[field] for item in steps.values())
+    # Details retain review reasons when Done is cleared. Only active rows count in the header.
+    for group in project['groups']:
+        active = [s for s in group['steps'] if s.get('outcome') != 'not_started' and
+                  (s.get('outcome') or s['state'] != 'not_tested' or s['restriction'])]
+        assert group['summary']['review_required'] == sum(s['review_required'] for s in active)
+    assert project['summary']['review_required'] == sum(g['summary']['review_required'] for g in project['groups'])
     return steps
 
 

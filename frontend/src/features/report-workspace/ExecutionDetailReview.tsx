@@ -1,5 +1,6 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {ActionBar,ActionButton,IconButton} from '../../components/common/Actions';
+import {reportSourceDownloadUrl} from '../../api/reportAuthoring';
 import {getDetailReferences,type DetailReference,type ExecutionDetail,type WorksheetIdentity} from '../../api/resultsWorksheet';
 import {isExclusionMarker} from './worksheetReplies';
 import type {WorksheetEdits} from './worksheetEdits';
@@ -81,7 +82,9 @@ export function ExecutionDetailReview({edits,identity,token,detail,exclude,disab
         <textarea rows={1} maxLength={500} value={detail.customer_exemption || ''} disabled={disabled}
           onChange={event=>change({customer_exemption:event.target.value})}/></label>}
       {links.map((item,index)=><div key={item.kind+item.id+index} className="rs-line">
-        <span>{item.label}</span>
+        {item.kind==='source' && !item.id.startsWith('measurement-')
+          ? <a download href={reportSourceDownloadUrl(edits.data.project_id,item.id)} title="Download original source">{item.label}</a>
+          : <span>{item.label}</span>}
         <label>Section or stage<input maxLength={500} value={item.section ?? ''} disabled={disabled} onChange={event=>{
           const references=links.map((link,i)=>i===index?{...link,section:event.target.value}:link);
           change({references});

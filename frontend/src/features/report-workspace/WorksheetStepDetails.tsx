@@ -15,7 +15,7 @@ const labels:Record<Outcome,string>={pass:'Pass',fail:'Fail',not_applicable:'N/A
 const valueOrBlank=(text:string)=>text||'(blank)';
 
 type Props={
-  planActions?:ReactNode;
+  planActions?:ReactNode;showSources?:boolean;
   step:WorksheetRow; link:StepLink; base:Row; value:Row; edits:WorksheetEdits; entry?:Entry;
   measurement?:WorksheetMeasurement;
   editable:boolean; stale:boolean; signed:boolean; applicability?:boolean; showReason?:boolean;
@@ -137,7 +137,7 @@ function Applicability({entry,edits,value,disabled}:Pick<Props,'entry'|'edits'|'
 export function WorksheetStepDetails(props:Props) {
   const {step,link,entry,value,edits,measurement,close,sources,openData,openMeasurement,openEvidence,editable}=props;
   const {clear,row,disabled,savingExecution,status,selectSource,review,executionNotice}=useTestedStep(rowKey(value));
-  const [sourceOpen,showSource]=useState(false);
+  const [sourceOpen,showSource]=useState(!!props.showSources);
   const panel=useRef<HTMLDivElement>(null);
   const signed=props.signed && !!row && !entry?.status && !status.roundPending && !status.reviewCurrent;
   const failed=entry && (props.stale || entry.status==='conflict' || entry.status==='failed' || entry.status==='rejected');
@@ -148,10 +148,24 @@ export function WorksheetStepDetails(props:Props) {
   const tested=row?.state==='tested';
   const na=decision?.outcome==='not_applicable' || row?.restriction==='not_applicable' ||
     !!entry?.saved?.excluded_from_execution;
-  const hasSources=!!(sources || openEvidence);
+  const {fact,reading}=status;
+  const missing=entry?.status ? undefined : fact?.missing_records;
+  const hasSources=!!(sources || openEvidence) && !!(measurement || signed || fact?.linked ||
+    fact?.retest_review || fact?.retest_id || fact?.evidence_review_required || fact?.word_state==='conflict' ||
+    reading?.source_token || reading?.options?.length || props.showSources && step.metrics?.length && !missing?.length);
+  const reasons=Array.from(new Set([row?.blocked,fact?.result_conflict,...fact?.reasons ?? []])).filter(Boolean);
+  const mismatch=!!(reading?.source_token && reading.max_rise && value.result && !readingMatches(value.result,reading));
+  const sourcePanel=useRef<HTMLDivElement>(null);
+  const focusSources=sourceOpen && (hasSources || !!missing?.length);
+  useLayoutEffect(()=>{
+    if (focusSources && sourcePanel.current) {
+      sourcePanel.current.focus({preventScroll:true});
+      sourcePanel.current.scrollIntoView?.({block:'nearest'});
+    }
+  },[focusSources]);
   useLayoutEffect(()=>{
     const node=panel.current;
-    if (!node) return;
+    if (!node || props.showSources && document.activeElement===sourcePanel.current) return;
     node.focus({preventScroll:true});
     node.scrollIntoView?.({block:'nearest',inline:'nearest'});
   },[]);
@@ -164,6 +178,11 @@ export function WorksheetStepDetails(props:Props) {
       <IconButton icon="close" variant="quiet" label="Close details" onClick={close}/>
     </div>
     {props.planActions}
+    {reasons.map(reason=><div key={reason} className="c6-warning">{reason}</div>)}
+    {fact?.previous_fail && <div>Previous failure · Check the original result and retest round.</div>}
+    {fact?.reported_fail && <div>Reported failure · {fact.saved_result}</div>}
+    {mismatch && <div className="c6-warning">Report · {value.result} / Original · {reading?.max_rise} °C
+      {' · '}{reading?.source} {reading?.locator}. Check the reading before review.</div>}
     <HistoricalDecision record={entry?.saved?.historical_decision}/>
     {current && <strong>Confirmed · {labels[current]}{approver && ' · '+approver.confirmed_by+' · '+new Date(approver.confirmed_at).toLocaleString()}</strong>}
     {!na && (clear ?
@@ -186,7 +205,7 @@ export function WorksheetStepDetails(props:Props) {
       </label>}
     {status.reading && <TemperatureSources check={status.reading} disabled={!editable || !!failed || signed || disabled}
       choose={selectSource}/>}
-    {measurement && <p>{measurement.source_name} · {measurement.summary}</p>}
+    {measurement && <p>Source · {measurement.source_name}{measurement.summary && ' · '+measurement.summary}</p>}
     {value.observation && value.observation!==value.result && <p>Observation · {value.observation}</p>}
     <div className="c6-criteria">
       <strong>Requirement</strong> {step.requirement || 'Not specified'}
@@ -210,14 +229,20 @@ export function WorksheetStepDetails(props:Props) {
     {editable && !failed && !signed && !measurement && step.qualitative && !step.metrics?.length &&
       edits.data.retest_reviews?.some(item=>rowKey(item)===rowKey(value)) &&
       <RetestObservation key={JSON.stringify([value.result,value.comment])} value={value} step={step} entry={entry} edits={edits}/>}
+    <div ref={sourcePanel} tabIndex={-1} onKeyDown={event=>{
+      if (event.key==='Escape' && event.currentTarget===event.target) close();
+    }}>
+    {!!missing?.length && <div className="c6-missing">Original test data missing · {missing.map(item=>item.label).join(', ')}.
+      {' '}Link the original readings for this step. The saved result stays in the working copy.</div>}
     <div className="c6-direct-actions">
       {hasSources && <ActionButton size="compact" icon="list" aria-expanded={sourceOpen}
-        onClick={()=>sources?showSource(!sourceOpen):openEvidence?.()}>{sourceOpen?'Hide result sources':'View result sources'}</ActionButton>}
+        onClick={()=>sources?showSource(!sourceOpen):openEvidence?.()}>{sources && sourceOpen?'Hide result sources':'View result sources'}</ActionButton>}
       {props.onReviewBasis && <ActionButton size="compact" icon="arrow-right" onClick={props.onReviewBasis}>Go to Chapter 5</ActionButton>}
       {openMeasurement && <ActionButton size="compact" icon="tray-import" onClick={openMeasurement}>Import measurement data</ActionButton>}
       {openData && <ActionButton size="compact" icon="folder" onClick={()=>openData(link)}>Import data or reference a report</ActionButton>}
     </div>
-    {sourceOpen && sources?.(link)}
+    {sourceOpen && hasSources && sources?.(link)}
+    </div>
     {props.manualReview}
   </div>;
 }

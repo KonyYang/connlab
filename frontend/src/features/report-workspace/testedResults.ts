@@ -52,7 +52,7 @@ export function statuses(view:Confirmation|undefined,data:TestedSnapshot|undefin
       !!(!fact && row?.confirmation_issue) ||
       !!(saved?.tested_confirmation && row && (!row.effective_tested || row.confirmation_issue));
     const confirmed=!!(clean && !entry?.status && signed && !reviewCurrent);
-    state.set(key,{reading,preview,roundPending,reviewCurrent,resultConflict:fact?.result_conflict,
+    state.set(key,{fact,reading,preview,roundPending,reviewCurrent,resultConflict:fact?.result_conflict,
       confirmed,temperature});
    });
   });

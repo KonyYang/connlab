@@ -192,8 +192,13 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     });
     render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1" onTokenSelect={onTokenSelect} />);
     await screen.findByRole("button", { name: "6" });
-    for (const number of ["1", "2", "3", "4", "5", "6"]) {
-      fireEvent.click(screen.getByRole("button", { name: number }));
+    expect(onTokenSelect.mock.calls).toEqual([[null]]);
+    const tokens = ["1", "2", "3", "4", "5", "6"].map(number => screen.getByRole("button", { name: number }));
+    expect(tokens.every(token => !token.classList.contains("is-selected"))).toBe(true);
+    for (const [index, token] of tokens.entries()) {
+      const number = String(index + 1);
+      fireEvent.click(token);
+      expect(tokens.filter(item => item.classList.contains("is-selected"))).toEqual([token]);
       expect(onTokenSelect).toHaveBeenLastCalledWith(expect.objectContaining({
         rawToken: number, statusTone: "unknown",
       }));
@@ -530,7 +535,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     await screen.findByText("0/2 completed");
     const conflict=screen.getByRole("button",{name:"1"});
     expect(conflict.textContent).toBe("!1");
-    expect(conflict.classList.contains("is-selected")).toBe(true);
+    expect(conflict.classList.contains("is-selected")).toBe(false);
     expect(conflict.hasAttribute("data-conflict")).toBe(true);
     expect(conflict.getAttribute("aria-description")).toContain(reason);
     const unconfirmed=screen.getByRole("button",{name:"2"});
@@ -545,15 +550,9 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(result.closest(".wb-step-hint")?.textContent).toBe("Damage");
     expect(apiMocks.getReportCoverage).not.toHaveBeenCalled();
     fireEvent.keyDown(conflict,{key:"F2"});
-    const details=within(screen.getByRole("dialog",{name:"Step details"}));
-    for (const value of ["Inspect","10x","3+3",reason]) expect(details.getByText(value)).toBeTruthy();
-    expect(await details.findByRole("link",{name:"View this step in Report Workspace"})).toBeTruthy();
-    fireEvent.click(details.getByRole("button",{name:"Close details"}));
-    fireEvent.keyDown(unconfirmed,{key:"F2"});
-    const previous=within(screen.getByRole("dialog",{name:"Step details"}));
-    expect(previous.getByText(reason)).toBeTruthy();
-    expect(await previous.findByRole("link",{name:"View this step in Report Workspace"})).toBeTruthy();
-    fireEvent.click(previous.getByRole("button",{name:"Close details"}));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(fireEvent.contextMenu(unconfirmed)).toBe(true);
+    expect(apiMocks.getReportCoverage).not.toHaveBeenCalled();
     fireEvent.click(review);
     expect(screen.getByRole("button",{name:"1"})).toBeTruthy();
     expect(screen.queryByRole("button",{name:"2"})).toBeNull();
@@ -898,33 +897,57 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
   });
 
 
-  it("checks evidence only on demand and preserves the same origin and note guard for full Report", async () => {
+  it("uses F2 for Chapter 6 details, preserving the note guard and origin without loading sources", async () => {
     bindRuntime({schema_version:1,environment:"development",instance_id:"test",default_output_paths:{}});
     progressPreview();
-    apiMocks.getReportCoverage.mockResolvedValue({matrix_id:"cm-1",pending_mappings:[],rows:[
-      {group_id:"ga",row_id:"r1",step_token:"3(a)",status:"missing",reasons:[],result_ids:[]},
-    ]});
-    const proto = HTMLDialogElement.prototype;
-    const original = {showModal:proto.showModal,close:proto.close};
-    Object.assign(proto,{showModal(this:HTMLDialogElement){this.open=true;},close(this:HTMLDialogElement){this.open=false;}});
-    const launch = vi.fn();
-    try {
-      const user = userEvent.setup();
-      render(<LaunchWorksheet.Provider value={launch}><ProjectWorkbenchMatrixProjectionPanel projectId="P1"/></LaunchWorksheet.Provider>);
-      const note = await editNote();
-      const token = await screen.findByRole("button",{name:"3(a)"});
-      fireEvent.change(screen.getByRole("searchbox"),{target:{value:"Visual"}});
-      fireEvent.change(note,{target:{value:"unsaved"}});
-      expect(apiMocks.getReportCoverage).not.toHaveBeenCalled();
-      for (const blocked of [true,false]) {
-        if (!blocked) fireEvent.change(note,{target:{value:""}});
-        fireEvent.keyDown(token,{key:"F2"});
-        await user.click(await screen.findByRole("link",{name:"View this step in Report Workspace"}));
-        expect(launch).toHaveBeenCalledTimes(blocked ? 0 : 1);
-      }
-      expect(launch).toHaveBeenCalledWith({projectId:"P1",matrix:"cm-1",group:"ga",row:"r1",token:"3(a)",basis:true});
-      expect(history.state.worksheetOrigin.view.search).toBe("Visual");
-    } finally { Object.assign(proto,original); }
+    const launch=vi.fn();
+    render(<LaunchWorksheet.Provider value={launch}><ProjectWorkbenchMatrixProjectionPanel projectId="P1"/></LaunchWorksheet.Provider>);
+    const note=await editNote();
+    const token=await screen.findByRole("button",{name:"3(a)"});
+    fireEvent.change(screen.getByRole("searchbox"),{target:{value:"Visual"}});
+    fireEvent.change(note,{target:{value:"unsaved"}});
+    fireEvent.keyDown(token,{key:"F2"});
+    expect(launch).not.toHaveBeenCalled();
+    fireEvent.change(note,{target:{value:""}});
+    fireEvent.keyDown(token,{key:"F2"});
+    expect(launch).toHaveBeenCalledWith({projectId:"P1",matrix:"cm-1",group:"ga",row:"r1",token:"3(a)",basis:true,panel:"details"});
+    expect(history.state.worksheetOrigin.view.search).toBe("Visual");
+    expect(apiMocks.getReportCoverage).not.toHaveBeenCalled();
+  });
+
+  it("keeps the engineer verdict and counts missing records once per main step",async()=>{
+    bindRuntime({schema_version:1,environment:"development",instance_id:"test",default_output_paths:{}});
+    progressPreview("cm-1",["1","2","3","4"]);
+    const steps=["pass","fail","pending","not_started"].map((outcome,i)=>({
+      group_id:"ga",row_id:"r1",step_token:String(i+1),outcome,state:i===3?"not_tested":"tested",
+      effective_tested:i!==3,finished:i<2,saved_result:i<2?"20 mΩ":"",reasons:[],
+      missing_records:i<2?[{label:"LLCR"},{label:"CR"}]:undefined,
+    }));
+    const summary={...counts,total:4,applicable:4,tested:3,finished:2,unknown:0,verified_pass:0};
+    apiMocks.getGroupCompletion.mockResolvedValue(snapshot({summary,groups:[{...initial,summary,status:"in_progress",steps}]}));
+    const launch=vi.fn();
+    render(<LaunchWorksheet.Provider value={launch}><ProjectWorkbenchMatrixProjectionPanel projectId="P1"/></LaunchWorksheet.Provider>);
+    const filter=await screen.findByRole("button",{name:"Missing records 2"});
+    const icons=screen.getAllByRole("button",{name:/Original test data missing/});
+    expect(icons).toHaveLength(2);
+    expect(screen.getByRole("button",{name:"1"}).getAttribute("data-report")).toBe("pass");
+    expect(screen.getByRole("button",{name:"2"}).getAttribute("data-report")).toBe("fail");
+    expect(screen.getByRole("button",{name:"1"}).hasAttribute("data-conflict")).toBe(false);
+    const pending=screen.getByRole("button",{name:"3"});
+    expect(pending.getAttribute("data-report")).toBe("pending");
+    expect(pending.textContent).toContain("?");
+    expect(pending.hasAttribute("data-conflict")).toBe(false);
+    expect(screen.getByRole("button",{name:"4"}).getAttribute("data-report")).toBe("not_tested");
+    expect(screen.getByText("0 verified")).toBeTruthy();
+    fireEvent.click(icons[0]);
+    expect(launch).toHaveBeenCalledTimes(1);
+    expect(launch).toHaveBeenCalledWith(expect.objectContaining({token:"1",panel:"sources"}));
+    fireEvent.click(filter);
+    expect(screen.queryByRole("button",{name:"3"})).toBeNull();
+    expect(screen.getByRole("button",{name:"2"})).toBeTruthy();
+    fireEvent.click(filter);
+    expect(screen.getByRole("button",{name:"3"})).toBeTruthy();
+    expect(apiMocks.getReportCoverage).not.toHaveBeenCalled();
   });
 
   it("names one worksheet draft without implying a decision", async () => {
@@ -951,6 +974,8 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
       fireEvent.change(filter,{target:{value}});
       const row = screen.getByRole("button",{name});
       expect(row.getAttribute("aria-description")).toContain(label+" · Check report");
+      expect(row.getAttribute("data-report")).toBe("pending");
+      expect(row.hasAttribute("data-conflict")).toBe(true);
     }
     fireEvent.change(filter,{target:{value:"signed"}});
     expect(screen.getByText(/No matches/)).toBeTruthy();
@@ -1043,7 +1068,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(screen.getByRole("button",{name:"3(a)"}).getAttribute("aria-description")).toContain("Unknown");
   });
 
-  it("selects the first available Matrix step by default", async () => {
+  it("selects an available Matrix step only after an explicit choice", async () => {
     const onTokenSelect = vi.fn();
     apiMocks.fetchConfirmedMatrixTestRecordPreview.mockResolvedValue({
       project_id: "P1",
@@ -1094,18 +1119,17 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
       />
     );
 
-    await waitFor(() => {
-      expect(onTokenSelect).toHaveBeenCalledWith(
-        expect.objectContaining({
-          groupLabel: "Group 2",
-          rawToken: "1",
-          testItem: "Visual",
-        })
-      );
-    });
-    expect(screen.getByRole("button", { name: "1" }).className).toContain(
-      "is-selected"
-    );
+    const token = await screen.findByRole("button", { name: "1" });
+    expect(onTokenSelect.mock.calls).toEqual([[null]]);
+    expect(token.classList.contains("is-selected")).toBe(false);
+
+    fireEvent.click(token);
+    expect(onTokenSelect).toHaveBeenLastCalledWith(expect.objectContaining({
+      groupLabel: "Group 2",
+      rawToken: "1",
+      testItem: "Visual",
+    }));
+    expect(token.classList.contains("is-selected")).toBe(true);
   });
 
   it("renders not-ready state for missing active confirmed matrix", async () => {

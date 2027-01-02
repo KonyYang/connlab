@@ -352,3 +352,5 @@
 .c6-excluded summary { cursor:pointer; font-weight:var(--cl-emphasis); }
 .c6-excluded[open] { flex-basis:100%; }
 .c6-excluded .cl-action { white-space:normal; text-align:left; height:auto; }
+
+.c6-missing { color: #5140a6; font-weight: var(--cl-emphasis); margin-block: 4px; }

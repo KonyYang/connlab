@@ -71,8 +71,9 @@ def _measurement_issue(row, measurement):
         reason = 'Confirmed measurement. Its adoption in the current Word report is not verified.'
     else:
         code = 'measurement_review'
-        reason = 'Check the measurement, source version and current Word content.'
-    row.update(status='needs_review', measurement_issue=code, reasons=[reason, *row['reasons']])
+        reason = measurement.get('source_issue') or 'Check the measurement, source version and current Word content.'
+    reasons = [] if row['status'] == 'missing' else row['reasons']
+    row.update(status='needs_review', measurement_issue=code, reasons=[reason, *reasons])
 
 
 def _entry(row, draft, receipt):

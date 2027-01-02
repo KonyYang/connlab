@@ -1,5 +1,6 @@
 import {stepNumber} from './reportStepPlan';
-import {Fragment,useState,type ReactNode} from 'react';
+import {useTestedStep} from './TestedProgress';
+import {Fragment,useState,useLayoutEffect,useRef,type ReactNode} from 'react';
 import type {ExecutionDetail,WorksheetRow} from '../../api/resultsWorksheet';
 import {ActionButton,IconButton} from '../../components/common/Actions';
 import {UiIcon} from '../../components/common/UiIcon';
@@ -15,7 +16,7 @@ import {isExclusionMarker} from './worksheetReplies';
 type Props={
   index:number;headers:string[];entry:Entry;edits:WorksheetEdits;revision:number;
   value:Row;step:WorksheetRow;selected:boolean;full:boolean;locked:boolean;select:()=>void;
-  open?:StepActions;sources?:ReactNode;
+  open?:StepActions;openData?:()=>void;sources?:()=>ReactNode;initialPanel?:'details'|'sources';
 };
 
 function CompareDetails({entry,edits,step}:{entry:Entry;edits:WorksheetEdits;step:WorksheetRow}) {
@@ -83,12 +84,28 @@ function Summary({entry,rows,step,review}:{
   </div>;
 }
 
-export function ExecutionDetailRows({index,headers,entry,edits,revision,value,step,selected,full,locked,select,open,sources}:Props) {
+export function ExecutionDetailRows({index,headers,entry,edits,revision,value,step,selected,full,locked,select,open,openData,sources,initialPanel}:Props) {
   const popup=useStepMenu();
   const [expanded,expand]=useState(true);
-  const [menu,toggle]=useState(false);
+  const [menu,toggle]=useState(!!initialPanel);
+  const [viewSources,view]=useState(initialPanel==='sources');
+  const {status:{fact}}=useTestedStep(rowKey(value));
+  const panel=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    if (!panel.current) return;
+    panel.current.focus({preventScroll:true});
+    panel.current.scrollIntoView?.({block:'nearest'});
+  },[menu]);
   const [active,show]=useState<{id:string;exclude?:boolean}>();
   const rows=entry.detailWrite?.execution_details ?? entry.saved?.execution_details ?? [];
+  const directSource=useRef(initialPanel==='sources');
+  const missing=entry.status ? undefined : fact?.missing_records;
+  useLayoutEffect(()=>{
+    if (!directSource.current || !menu || !missing) return;
+    directSource.current=false;
+    const id=missing.length===1 && missing[0].detail_id;
+    if (id && rows.some(row=>row.detail_id===id)) show({id});
+  },[menu,missing,rows]);
   const problem=entry.status==='failed' || entry.status==='conflict' || entry.status==='rejected';
   const attention=rows.some(row=>!!row.issue || row.outcome==='review' || row.outcome==='fail');
   const width=full?7:6;
@@ -117,9 +134,30 @@ export function ExecutionDetailRows({index,headers,entry,edits,revision,value,st
     </tr>
     {problem && <tr className="c6-detail-row"><td colSpan={width}><CompareDetails {...{entry,edits,step}}/></td></tr>}
     {menu && <tr className="c6-detail-row"><td colSpan={width}>
-      {open && <PlanActions open={open} details/>}
-      <HistoricalDecision record={entry.saved?.historical_decision}/>
-      {sources}
+      <div ref={panel} tabIndex={-1} role="region" aria-label={'Step '+stepNumber(step)+' · '+step.test}
+        onKeyDown={event=>{if (event.key==='Escape' && event.currentTarget===event.target) {
+          toggle(false);
+          event.currentTarget.closest('tr')?.previousElementSibling?.querySelector<HTMLButtonElement>('.c6-step-open')?.focus();
+        }}}>
+        {open && <PlanActions open={open} details/>}
+        <HistoricalDecision record={entry.saved?.historical_decision}/>
+        {fact?.reasons?.map(reason=><div key={reason} className="c6-warning">{reason}</div>)}
+        {missing?.map(record=>{
+          const i=rows.findIndex(row=>row.detail_id===record.detail_id);
+          if (i<0) return null;
+          return <div className="c6-missing" key={record.detail_id}>Original test data missing · {record.label} · {rows[i].description}
+            {' · '}{active?.id===record.detail_id ? 'Step '+stepNumber(step)+'-'+(i+1) :
+              <button type="button" className="report-editor-link" onClick={()=>review(rows[i])}>
+                Review sources for {stepNumber(step)}-{i+1}</button>}</div>;
+        })}
+        {!!missing?.length && openData && <ActionButton size="compact" icon="folder" onClick={openData}>
+          Import data or reference a report</ActionButton>}
+        {sources && fact?.linked && <>
+          <button type="button" className="c6-step-open" aria-expanded={viewSources} onClick={()=>view(!viewSources)}>
+            {viewSources?'Hide result sources':'View result sources'}</button>
+          {viewSources && sources()}
+        </>}
+      </div>
     </td></tr>}
     {expanded && rows.map((row,i)=>{
       const token=stepNumber(step)+'-'+(i+1);

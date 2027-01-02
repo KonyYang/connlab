@@ -113,8 +113,13 @@
   background: #f0f5ff;
   box-shadow: none;
 }
-.wb-progress .runtime-console-matrix-token:is(:hover,:focus-visible,.is-selected) {
+.wb-progress .runtime-console-matrix-token:is(:hover,:focus-visible) {
   outline: 2px solid var(--cl-accent); outline-offset: 0;
+}
+.wb-progress .runtime-console-matrix-token.is-selected {
+  outline: 1px solid var(--color-primary);
+  outline-offset: -1px;
+  box-shadow: 0 0 4px color-mix(in srgb, var(--color-primary) 30%, transparent);
 }
 .wb-progress .runtime-console-matrix-token:hover { border-color: var(--cl-paper); }
 .wb-progress .runtime-console-matrix-token[data-report="none"].is-selected {
@@ -142,6 +147,7 @@
 .wb-progress :is([data-marker="tested"], [data-report="tested"], [data-marker="refer"], [data-report="refer"],
   [data-marker="comment"], [data-report="comment"]) { --step-ink:#2057c8; }
 .wb-progress :is([data-marker="pass"], [data-report="pass"]) { --step-ink:#11633e; }
+.wb-progress .wb-step button[data-report="pass"] { background: #d5efdf; }
 .wb-progress :is([data-marker="acceptable"], [data-report="acceptable"]) { --step-ink:#2e7b3c; }
 .wb-progress :is([data-marker="fail"], [data-report="fail"]) { --step-ink:#c12733; }
 .wb-progress :is([data-report="loading"], [data-report="unavailable"], [data-report="not_applicable"],
@@ -149,11 +155,13 @@
 .wb-progress :is([data-report="pending"], [data-marker="pending"]) { --step-ink:#946800; }
 .wb-progress :is([data-report="review"], [data-report="conflict"], [data-report="incomplete"],
   [data-marker="review"], [data-marker="conflict"], [data-marker="incomplete"]) { --step-ink:#bd5000; }
+.wb-progress .wb-step button[data-report="not_tested"] { background: transparent; }
+.wb-progress .wb-step button[data-report="pending"] { background: #e9ecef; --step-ink: #485360; }
+.wb-progress .wb-step button[data-report="pending"] [data-marker] { --step-ink: inherit; }
 /* Keep the selected step's blue outline distinct from its warning background. */
-.wb-progress .wb-step button[data-conflict], .wb-execution-conflict {
+.wb-progress .wb-step button[data-conflict] {
   font-weight: var(--cl-emphasis);
 }
-.wb-execution-conflict { background: #ffef00; color: #803300; }
 .wb-progress .wb-step button[data-conflict] { background: var(--cl-warning-bg); border-color: #bc8800; }
 .wb-progress .wb-step button[data-conflict]:is([data-report="review"],[data-report="conflict"]),
 .wb-progress .wb-step button[data-conflict] :is([data-marker="review"],[data-marker="conflict"]) { --step-ink: #ad4100; }
@@ -172,7 +180,7 @@
 .wb-key summary { cursor: pointer; color: var(--cl-accent); }
 .wb-key details div { display: flex; flex-wrap: wrap; gap: 2px 12px; padding-block: 3px; }
 .wb-key details span:last-child { margin-left: 0; }
-.wb-step-hint, dialog.wb-evidence {
+.wb-step-hint {
   box-sizing: border-box;
   border: 1px solid var(--cl-control-border);
   border-radius: var(--cl-radius);
@@ -192,18 +200,18 @@
   padding: 6px 9px;
   white-space: pre-wrap;
 }
-dialog.wb-evidence { width: min(600px, calc(100vw - 24px)); max-height: 84dvh; padding: var(--cl-inset); }
-.wb-evidence::backdrop { background: #182f4c46; }
-.wb-evidence > button { float: right; }
-.wb-evidence strong { font-weight: var(--cl-emphasis); }
-.wb-evidence dl {
-  display: grid; grid-template-columns: auto minmax(0, 1fr);
-  gap: 5px 12px; margin: 8px 0;
+.wb-progress .wb-missing, .wb-progress .wb-records {
+  color: #5545ba;
+  border: 1px solid transparent;
+  border-radius: var(--cl-radius);
+  background: transparent;
 }
-.wb-evidence dt { color: var(--cl-muted); }
-.wb-evidence dd { margin: 0; white-space: pre-line; }
-.wb-evidence section { border-top: 1px solid var(--cl-line); padding-top: 10px; }
-.wb-evidence p { margin-block: 6px; }
+.wb-progress .wb-missing { display: inline-grid; place-items: center; width: 24px; padding: 2px; margin-left: 2px; }
+.wb-progress .wb-missing svg { height: 17px; width: 17px; }
+.wb-progress .wb-records { padding-inline: 7px; background: #f2f0ff; border-color: #d5cff8; }
+.wb-progress :is(.wb-missing,.wb-records):is(:hover,:focus-visible,[aria-pressed=true]) {
+  background: #e8e4ff; border-color: currentColor;
+}
 @media (max-width: 980px) {
   .wb-progress { --wb-test: clamp(112px, 29vw, 192px); }
   .wb-progress-bar { gap: 6px 8px; }

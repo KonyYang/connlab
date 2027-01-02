@@ -137,7 +137,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
   // An explicit chapter issue jump takes precedence over an earlier visit to the same link.
   const initial=useMemo(()=>{
     if (!plan) return;
-    if (origin?.basis) return origin;
+    if (origin?.basis || origin?.panel) return origin;
     const previous=startAtTarget && origin ? origin : initialStep(plan,origin);
     const restored=restorePhotos && restorePhotos!==previous?.group && plan.groups.find(item=>item.id===restorePhotos);
     if (!restored || !restored.rows.length) return previous;
@@ -230,7 +230,10 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
     onBusy?.(writing || !!(reportSave?.expectedWord && !word && !error));
     return ()=>onBusy?.(false);
   },[onBusy,writing,reportSave?.expectedWord?.basis,word,error]);
-  const [detail,setDetail]=useState<{key:string;showReason?:boolean}>();
+  const [detail,setDetail]=useState<{key:string;showReason?:boolean;sources?:boolean} | undefined>(()=>
+    origin?.panel && !restoredImport.current ? {
+      key:rowKey({group_id:origin.group,row_id:origin.row,step_token:origin.token}),sources:origin.panel==='sources',
+    } : undefined);
   useLayoutEffect(()=>{
     if (detail?.showReason && current?.saved?.excluded_from_execution) setDetail({...detail,showReason:false});
   },[detail,current?.saved?.excluded_from_execution]);
@@ -273,6 +276,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
       return;
     }
     const cell=table.current?.querySelector<HTMLElement>('tr.is-target td[data-result]');
+    if (!chosen && origin?.panel && !restoredImport.current) return;
     if (!chosen || focusNext.current) {
       (cell?.querySelector<HTMLTextAreaElement>('textarea:enabled') ?? cell)?.focus({preventScroll:true});
       focusNext.current=false;
@@ -577,9 +581,10 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
                 return <Fragment key={key}><ExecutionDetailRows headers={headers} index={index}
                   edits={edits} entry={entry} value={state.value} step={match.step} revision={plan.revision}
                   locked={!!(state.locked || !state.allowed || stepBlocker || entry.uncertainWrite || edits.detailsBlocked || detailBlock)}
+                  openData={onDataTools && selected && match===active && !readOnly && !pending ? ()=>onDataTools(selected) : undefined}
                   open={openStep} full selected={match===active} select={()=>select(match)}
-                  sources={sources && selected && match===active ? <details><summary>Step sources</summary>
-                    {sources(selected)}</details>:undefined}/>{panel}</Fragment>;
+                  initialPanel={open && key===activeKey?(open.sources?'sources':'details'):undefined}
+                  sources={sources && selected && match===active ? ()=>sources(selected):undefined}/>{panel}</Fragment>;
               }
               const openMeasurement=!readOnly && !pending && importAvailable && !tool?.session ? ()=>{
                 select(match);
@@ -590,7 +595,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
                   planActions={openStep && <PlanActions open={openStep}/>}
                   value={state.value} edits={edits} signed={!!targetRow?.signed} stale={state.stale}
                   editable={state.allowed && !state.locked} measurement={common.measurements} applicability={applicability}
-                  showReason={open.showReason}
+                  showReason={open.showReason} showSources={open.sources}
                   close={closeInline}
                   sources={sources} openEvidence={openEvidence} openData={onDataTools}
                   openMeasurement={openMeasurement}

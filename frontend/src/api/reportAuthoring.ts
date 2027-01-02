@@ -1,3 +1,4 @@
+import {boundResourceUrl} from './runtime';
 import {previewWhenReady} from './reportPreviewRead';
 import {resultChanged} from './reportEvidenceChanges';
 import type { ChapterEdit, ReportChapter } from './reportChapters';
@@ -308,6 +309,8 @@ export const saveReportMapping = (projectId: string, mapping: ReportMappingInput
   requestJson<ReportAuthoringState>(base(projectId) + "/mappings", { method: "POST", body: JSON.stringify(mapping) });
 export const selectReportBase = (projectId: string, sourceId: string, revision: number, confirmReplace?: boolean) =>
   requestJson<ReportAuthoringState>(base(projectId) + "/base", { method: "POST", body: JSON.stringify({ source_id: sourceId, expected_revision: revision, confirm_replace:confirmReplace }) });
+export const reportSourceDownloadUrl = (projectId:string, sourceId:string) =>
+  (import.meta.env.VITE_API_BASE_URL ?? '') + boundResourceUrl(base(projectId) + '/sources/' + encodeURIComponent(sourceId) + '/download');
 export const downloadReportArtifact = (url: string, signal?:AbortSignal) =>
   signal ? requestBlobResponse(url,{signal}) : requestBlobResponse(url);
 export const downloadReportVersion = (projectId:string, outputId:string) =>

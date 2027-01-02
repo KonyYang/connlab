@@ -15,7 +15,7 @@ function statusText(row: Row,internal?:boolean) {
   }
   if (row.status === 'needs_review') return 'Needs review';
   if (row.status === 'not_applicable') return 'Not applicable';
-  if (row.evidence || !row.result_ids.length) return 'Missing evidence';
+  if (!row.result_ids.length) return 'Chapter 6';
   return row.applied_result_ids.length + ' of ' + row.result_ids.length + (internal?' used in report':' used in Word');
 }
 

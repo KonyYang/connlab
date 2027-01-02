@@ -215,7 +215,7 @@ def _unconfirmed(service, inputs, info, data, read, current_rows):
                     working = True
                 if evidence['linked']:
                     raise OutputStepReview(plan, group, step, 'Review the existing measurement and execution details.')
-                if (not row['done'] or not fact.get('effective_tested') or fact.get('confirmation_issue')
+                if (evidence.get('requires_original') or not row['done'] or not fact.get('effective_tested') or fact.get('confirmation_issue')
                         or evidence['review_required']):
                     working = True
                 continue
