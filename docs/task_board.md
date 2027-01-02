@@ -2132,11 +2132,11 @@
   "tasks": {
     "TASK_WORKBENCH_REVIEW_BELL": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2ccba-4ce8-7070-872b-7403cb59a26a\\workbench-review-bell",
       "branch": "codex/workbench-review-bell",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "b3607434143d2e793a3a96e6bbc10900aca73219",
       "task": {
         "task_id": "TASK_WORKBENCH_REVIEW_BELL",
         "summary": "Unify workbench review and missing-record indicators",
@@ -2154,9 +2154,44 @@
         "risk_reasons": [],
         "activation_head": "c6ff13d3f956c061c18a447810e143cbd173c983",
         "started_at": "2027-01-02T04:56:15.102107Z",
-        "updated_at": "2027-01-02T04:56:15.102107Z",
+        "updated_at": "2027-01-02T04:59:33.880216Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_WORKBENCH_REVIEW_BELL",
+          "subject": "195af2e558e618974cee9d6d81baf55daa0f2c48",
+          "summary": "Show one bell and count per step for workbench review and missing records, with direct navigation to the corresponding Chapter 6 section.",
+          "scope_ok": true,
+          "changed_paths": [
+            "docs/architecture/report_matrix_details.md",
+            "frontend/src/features/project-workbench/MatrixStep.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
+            "frontend/src/features/project-workbench/matrixProgress.ts",
+            "frontend/src/features/project-workbench/workbenchMatrix.css"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "The new regression initially failed on the old split count, then all 265 tests in 5 frontend suites passed. TypeScript and Vite build passed. Isolated DL-2026-12-006 Chrome validation at 867 and 1440 px showed three review steps, a missing-only filter of two, correct detail and source navigation by click and keyboard, correct hover and restored focus. Compared all 55 unchanged project revisions."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Self-reviewed the six-file diff, conflict precedence, per-step deduplication, accessible reason, verdict presentation, and navigation. git diff --check passed."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "195af2e558e618974cee9d6d81baf55daa0f2c48",
+            "primary_before": "95fa9d568bb6a245025effe6285773580f14931c",
+            "integrated_head": "b3607434143d2e793a3a96e6bbc10900aca73219",
+            "recovered": false
+          }
+        }
       }
     }
   }
