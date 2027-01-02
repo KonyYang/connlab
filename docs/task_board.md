@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_QA_SCRATCH_LIFECYCLE",
-    "tier": "standard",
-    "subject": "2fb3ee213f7b4070e8a27b6e8e1945a506cf3c31",
-    "summary": "Unify QA scratch and guard disk capacity",
+    "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
+    "tier": "micro",
+    "subject": "c7f38f40215f16e781fb2899217f8e0f465ca279",
+    "summary": "工作台悬浮仅显示已 Done 的步骤结果",
     "disposition": "completed",
-    "decision_ref": "用户对一并关闭 QA 临时目录及磁盘空间保护任务并推送的确认明确回复“是”。",
-    "closed_at": "2027-01-01T12:36:02.900567Z"
+    "decision_ref": "User approved the short diagonal across the Acceptable checkmark and explicitly requested task closure.",
+    "closed_at": "2027-01-02T03:31:38.526371Z"
   },
   "retained_history": [
     {
@@ -2118,117 +2118,18 @@
       "disposition": "completed",
       "decision_ref": "用户明确选择本地关闭「主步骤加号」，登记本次只显示已 Done 的 Result 微任务。",
       "closed_at": "2027-01-01T08:52:00.555754Z"
+    },
+    {
+      "task_id": "TASK_QA_SCRATCH_LIFECYCLE",
+      "tier": "standard",
+      "subject": "2fb3ee213f7b4070e8a27b6e8e1945a506cf3c31",
+      "summary": "Unify QA scratch and guard disk capacity",
+      "disposition": "completed",
+      "decision_ref": "用户对一并关闭 QA 临时目录及磁盘空间保护任务并推送的确认明确回复“是”。",
+      "closed_at": "2027-01-01T12:36:02.900567Z"
     }
   ],
-  "tasks": {
-    "TASK_WORKBENCH_DONE_RESULT_HINT": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\wb-result-tooltip",
-      "branch": "codex/workbench-done-result-hint",
-      "resources": [],
-      "integrated_head": "7aee2d9004bd6c519d61f66609d303cd9d5b60cd",
-      "task": {
-        "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
-        "summary": "工作台悬浮仅显示已 Done 的步骤结果",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Only show the saved Result in the step hover and keyboard-focus tooltip when the effective execution state is Done and a result exists. Preserve the full F2 and context-menu details and existing status markers.",
-        "scope_paths": [
-          "backend/application/group_completion_service.py",
-          "backend/application/report_authoring/current_projection.py",
-          "backend/application/report_authoring/current_results.py",
-          "backend/application/report_authoring/detail_outcomes.py",
-          "backend/application/report_authoring/measurement_summary.py",
-          "backend/application/report_authoring/original_records.py",
-          "backend/application/report_authoring/status_evidence.py",
-          "backend/application/report_authoring/worksheet_coverage.py",
-          "backend/domain/group_progress.py",
-          "docs/architecture/report_matrix_details.md",
-          "frontend/src/api/client.ts",
-          "frontend/src/api/reportAuthoring.ts",
-          "frontend/src/features/project-workbench/GroupStatus.tsx",
-          "frontend/src/features/project-workbench/MatrixStep.tsx",
-          "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
-          "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
-          "frontend/src/features/project-workbench/matrixProgress.test.ts",
-          "frontend/src/features/project-workbench/matrixProgress.ts",
-          "frontend/src/features/project-workbench/workbenchMatrix.css",
-          "frontend/src/features/report-workspace/ExecutionDetailReview.tsx",
-          "frontend/src/features/report-workspace/ExecutionDetailRows.tsx",
-          "frontend/src/features/report-workspace/ReportGroupSteps.test.tsx",
-          "frontend/src/features/report-workspace/ReportGroupSteps.tsx",
-          "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
-          "frontend/src/features/report-workspace/ReportResultsChapter.tsx",
-          "frontend/src/features/report-workspace/ReportStepWorkflow.test.tsx",
-          "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-          "frontend/src/features/report-workspace/StepReportEvidence.test.tsx",
-          "frontend/src/features/report-workspace/StepReportEvidence.tsx",
-          "frontend/src/features/report-workspace/TestedProgress.tsx",
-          "frontend/src/features/report-workspace/WorksheetDirectRow.tsx",
-          "frontend/src/features/report-workspace/WorksheetStepDetails.tsx",
-          "frontend/src/features/report-workspace/resultsWorksheet.css",
-          "frontend/src/features/report-workspace/stepLink.ts",
-          "frontend/src/features/report-workspace/testedResults.ts",
-          "frontend/src/features/report-workspace/worksheetQuick.ts",
-          "tests/integration/test_current_execution.py",
-          "tests/integration/test_current_execution_output.py",
-          "tests/integration/test_current_step_applicability.py",
-          "tests/integration/test_original_records.py",
-          "tests/integration/test_report_execution_details.py",
-          "tests/integration/test_status_evidence.py"
-        ],
-        "risk_reasons": [],
-        "activation_head": "2062dc8996bee5648713cacb7553b86ad51f613c",
-        "started_at": "2027-01-01T08:52:00.853878Z",
-        "updated_at": "2027-01-02T03:23:43.222707Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
-          "stage": "revision",
-          "status": "running",
-          "summary": "User requests a short diagonal through the Acceptable checkmark in the matrix and legend in place of the small dot.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
-          "subject": "c7f38f40215f16e781fb2899217f8e0f465ca279",
-          "summary": "Replace the Acceptable checkmark dot with a short diagonal across the rising stroke in the matrix and legend.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/project-workbench/workbenchMatrix.css"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "135 matrix Vitest cases and TypeScript/Vite build passed."
-            },
-            {
-              "status": "passed",
-              "summary": "Compared the Segoe UI Symbol geometry at the 12 and 13 pixel display sizes and prepared a standalone style comparison. The local browser preview URL timed out."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Self-reviewed the CSS-only diff and both consumers of StepSymbol."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "c7f38f40215f16e781fb2899217f8e0f465ca279",
-            "primary_before": "dd9f9d80e0385bbf61aeab5c4b36b9ee79643460",
-            "integrated_head": "7aee2d9004bd6c519d61f66609d303cd9d5b60cd",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
