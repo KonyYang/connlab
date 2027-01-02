@@ -2123,11 +2123,11 @@
   "tasks": {
     "TASK_WORKBENCH_DONE_RESULT_HINT": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\wb-result-tooltip",
       "branch": "codex/workbench-done-result-hint",
       "resources": [],
-      "integrated_head": "2016420403349952319f841921c8a10a956f7563",
+      "integrated_head": "7aee2d9004bd6c519d61f66609d303cd9d5b60cd",
       "task": {
         "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
         "summary": "工作台悬浮仅显示已 Done 的步骤结果",
@@ -2181,7 +2181,7 @@
         "risk_reasons": [],
         "activation_head": "2062dc8996bee5648713cacb7553b86ad51f613c",
         "started_at": "2027-01-01T08:52:00.853878Z",
-        "updated_at": "2027-01-02T03:21:57.996189Z",
+        "updated_at": "2027-01-02T03:23:43.222707Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -2191,7 +2191,41 @@
           "summary": "User requests a short diagonal through the Acceptable checkmark in the matrix and legend in place of the small dot.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
+          "subject": "c7f38f40215f16e781fb2899217f8e0f465ca279",
+          "summary": "Replace the Acceptable checkmark dot with a short diagonal across the rising stroke in the matrix and legend.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/project-workbench/workbenchMatrix.css"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "135 matrix Vitest cases and TypeScript/Vite build passed."
+            },
+            {
+              "status": "passed",
+              "summary": "Compared the Segoe UI Symbol geometry at the 12 and 13 pixel display sizes and prepared a standalone style comparison. The local browser preview URL timed out."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Self-reviewed the CSS-only diff and both consumers of StepSymbol."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "c7f38f40215f16e781fb2899217f8e0f465ca279",
+            "primary_before": "dd9f9d80e0385bbf61aeab5c4b36b9ee79643460",
+            "integrated_head": "7aee2d9004bd6c519d61f66609d303cd9d5b60cd",
+            "recovered": false
+          }
+        }
       }
     }
   }
