@@ -2214,11 +2214,11 @@
     },
     "TASK_WORKBENCH_REVIEW_GUIDANCE": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\wb-review-guidance",
       "branch": "codex/workbench-review-guidance",
       "resources": [],
-      "integrated_head": "7c59941f20ed217ddb5391556b97d26e2575b009",
+      "integrated_head": "0d1099fb62e1cdc1d4c32665d56fa684c25f62ef",
       "task": {
         "task_id": "TASK_WORKBENCH_REVIEW_GUIDANCE",
         "summary": "说明待复核测量的处理方式并精简步骤提示",
@@ -2237,7 +2237,7 @@
         "risk_reasons": [],
         "activation_head": "aae10d8a3633a0eed1f976742aa7a86fc430cddf",
         "started_at": "2027-01-02T06:38:13.859228Z",
-        "updated_at": "2027-01-02T06:48:17.878988Z",
+        "updated_at": "2027-01-02T06:53:53.509455Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -2247,7 +2247,38 @@
           "summary": "User reports that a Done Pass should show a green checkmark plus the review bell. Keep qualification and review facts unchanged.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_WORKBENCH_REVIEW_GUIDANCE",
+          "subject": "4ee3fb11a6b8c4581ce4a9e29aac999691c47de4",
+          "summary": "Show the saved Pass or Acceptable check with the existing review bell for a Done step under review. Preserve verified outcomes and counts.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/project-workbench/MatrixStep.test.tsx",
+            "frontend/src/features/project-workbench/MatrixStep.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "183 focused Vitest tests with file parallelism disabled, production build, and git diff check. A parallel run had one timing-sensitive default-selection assertion that passed independently on the task and primary branches."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Self-reviewed recorded verdict rendering and guards for unconfirmed, failed and retest outcomes."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "4ee3fb11a6b8c4581ce4a9e29aac999691c47de4",
+            "primary_before": "5cf7705b73cda36bf17cf0ebded7866d7302a079",
+            "integrated_head": "0d1099fb62e1cdc1d4c32665d56fa684c25f62ef",
+            "recovered": false
+          }
+        }
       }
     }
   }
