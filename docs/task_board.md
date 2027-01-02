@@ -2123,11 +2123,11 @@
   "tasks": {
     "TASK_WORKBENCH_DONE_RESULT_HINT": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\wb-result-tooltip",
       "branch": "codex/workbench-done-result-hint",
       "resources": [],
-      "integrated_head": "6b949dfae2b767576c5f03871c58389ab8d49d97",
+      "integrated_head": "a04392d82357422247510eb360b3ffb087461bc5",
       "task": {
         "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
         "summary": "工作台悬浮仅显示已 Done 的步骤结果",
@@ -2181,7 +2181,7 @@
         "risk_reasons": [],
         "activation_head": "2062dc8996bee5648713cacb7553b86ad51f613c",
         "started_at": "2027-01-01T08:52:00.853878Z",
-        "updated_at": "2027-01-02T00:52:33.046164Z",
+        "updated_at": "2027-01-02T00:53:45.008017Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -2191,7 +2191,41 @@
           "summary": "User requests a transparent not-started step with a thin black border, and the former gray fill on Pending.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
+          "subject": "1deb0151f29addcc3455a51d139fe6887c811f44",
+          "summary": "Style not-started Matrix steps with transparent fill and a thin black border. Use the former light gray fill on Pending steps.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/project-workbench/workbenchMatrix.css"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "134 Workbench projection and status tests passed."
+            },
+            {
+              "status": "passed",
+              "summary": "TypeScript and Vite build passed with the existing chunk-size warning."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Self-reviewed the scoped CSS diff; git diff --check passed."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "1deb0151f29addcc3455a51d139fe6887c811f44",
+            "primary_before": "0d89612d87ba0edd1c7b7449139bec58ea6d499c",
+            "integrated_head": "a04392d82357422247510eb360b3ffb087461bc5",
+            "recovered": false
+          }
+        }
       }
     }
   }
