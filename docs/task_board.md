@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
-    "tier": "micro",
-    "subject": "c7f38f40215f16e781fb2899217f8e0f465ca279",
-    "summary": "工作台悬浮仅显示已 Done 的步骤结果",
+    "task_id": "TASK_INTERNAL_WORKSHEET_BASIS",
+    "tier": "standard",
+    "subject": "384f71787e2535b62cd0f1b7f2b13fe9fad780b8",
+    "summary": "Verify historical worksheet baselines from internal data",
     "disposition": "completed",
-    "decision_ref": "User approved the short diagonal across the Acceptable checkmark and explicitly requested task closure.",
-    "closed_at": "2027-01-02T03:31:38.526371Z"
+    "decision_ref": "User confirmed closure of the historical worksheet baseline repair",
+    "closed_at": "2027-01-02T05:32:57.123676Z"
   },
   "retained_history": [
     {
@@ -2127,6 +2127,15 @@
       "disposition": "completed",
       "decision_ref": "用户对一并关闭 QA 临时目录及磁盘空间保护任务并推送的确认明确回复“是”。",
       "closed_at": "2027-01-01T12:36:02.900567Z"
+    },
+    {
+      "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
+      "tier": "micro",
+      "subject": "c7f38f40215f16e781fb2899217f8e0f465ca279",
+      "summary": "工作台悬浮仅显示已 Done 的步骤结果",
+      "disposition": "completed",
+      "decision_ref": "User approved the short diagonal across the Acceptable checkmark and explicitly requested task closure.",
+      "closed_at": "2027-01-02T03:31:38.526371Z"
     }
   ],
   "tasks": {
@@ -2200,91 +2209,6 @@
             "integrated_head": "90300913d65108bc03859d08ed871033e77f14c8",
             "recovered": false
           }
-        }
-      }
-    },
-    "TASK_INTERNAL_WORKSHEET_BASIS": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2027\\01\\01\\01a2d00e-be5b-75c1-980a-8c2263f088ed\\historical-worksheet-basis",
-      "branch": "codex/historical-worksheet-basis",
-      "resources": [],
-      "integrated_head": "f414a891ebf289804598e097e9cc1a539a8c560d",
-      "task": {
-        "task_id": "TASK_INTERNAL_WORKSHEET_BASIS",
-        "summary": "Verify historical worksheet baselines from internal data",
-        "tier": "standard",
-        "route": "sol_build_review_qa",
-        "scope": "Use saved internal worksheet data for historic baseline checks after report migration. Distinguish a missing old confirmation baseline from an actual result conflict. Preserve current Done and professional checks.",
-        "scope_paths": [
-          "backend/application/report_authoring/ordinary_history.py",
-          "backend/application/report_authoring/save_results.py",
-          "backend/application/report_authoring/status_evidence.py",
-          "backend/application/report_authoring/worksheet_adoption.py",
-          "backend/infrastructure/storage/repositories/report_authoring.py",
-          "docs/operational/word_one_way_output.md",
-          "tests/integration/test_status_evidence.py"
-        ],
-        "risk_reasons": [],
-        "activation_head": "492025d9a9fcaeacf13df51dd0148b9c5fcd9d98",
-        "started_at": "2027-01-02T05:11:47.079596Z",
-        "updated_at": "2027-01-02T05:26:46.411843Z",
-        "checkpoint": null,
-        "report": {
-          "subject": "384f71787e2535b62cd0f1b7f2b13fe9fad780b8",
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "384f71787e2535b62cd0f1b7f2b13fe9fad780b8",
-            "primary_before": "cf002157dced0120338f2a94474f185bb5359c1a",
-            "integrated_head": "f414a891ebf289804598e097e9cc1a539a8c560d",
-            "recovered": false
-          },
-          "roles": {
-            "qa": {
-              "summary": "Relevant integration suite and read-only project replay.",
-              "status": "passed"
-            },
-            "reviewer": {
-              "summary": "Same-agent focused diff review against the report, workbench, and Done paths.",
-              "status": "passed"
-            },
-            "developer": {
-              "summary": "Implemented and verified the scoped backend path.",
-              "status": "passed"
-            }
-          },
-          "version": 1,
-          "task_id": "TASK_INTERNAL_WORKSHEET_BASIS",
-          "scope_ok": true,
-          "schema": "connlab.sol-task-report",
-          "changed_paths": [
-            "backend/application/report_authoring/ordinary_history.py",
-            "backend/application/report_authoring/save_results.py",
-            "backend/application/report_authoring/status_evidence.py",
-            "backend/application/report_authoring/worksheet_adoption.py",
-            "backend/infrastructure/storage/repositories/report_authoring.py",
-            "docs/operational/word_one_way_output.md",
-            "tests/integration/test_status_evidence.py"
-          ],
-          "summary": "A migrated report verifies old confirmations from saved worksheet snapshots. Missing baselines produce a precise review reason and a verified empty ordinary row can be confirmed with Done.",
-          "validation": [
-            {
-              "summary": "153 passed, 1 Office test deselected.",
-              "status": "passed",
-              "command": "python scripts/run_qa.py -- -q -m \"not office_integration\" tests/integration/test_status_evidence.py tests/integration/test_signed_ordinary_results.py tests/integration/test_current_report_output.py tests/integration/test_worksheet_adoption.py tests/integration/test_word_one_way_output.py tests/integration/test_done_progress.py"
-            },
-            {
-              "summary": "Exact missing-baseline review reason, no result conflict, eligible to confirm the current entry with Done.",
-              "status": "passed",
-              "command": "Read-only replay of project DL-2026-11-004, Group 1, Step 1"
-            },
-            {
-              "summary": "Exact local scope and whitespace checked.",
-              "status": "passed",
-              "command": "git diff --check master...HEAD"
-            }
-          ]
         }
       }
     }
